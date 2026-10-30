@@ -1,0 +1,235 @@
+<!-- Фильтры -->
+        <div class="filters">
+            <div class="filter-title">Фильтры</div>
+            <form method="get" id="filter-form">
+                {% if feature_filter %}
+                    <input type="hidden" name="feature" value="{{ feature_filter }}">
+                {% endif %}
+                {% if request.GET.q %}
+                    <input type="hidden" name="q" value="{{ request.GET.q }}">
+                {% endif %}
+
+                <div class="filter-grid">
+                    <!-- 1-й уровень - характер процессов -->
+                    <div class="filter-group">
+                        <h3>Тип процесса (1-й уровень)</h3>
+                        <div class="filter-options">
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="process_level1" value="mechanical">
+                                Механические процессы
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="process_level1" value="hydromechanical">
+                                Гидромеханические процессы
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="process_level1" value="thermal">
+                                Тепловые процессы
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="process_level1" value="mass_transfer">
+                                Массообменные процессы
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="process_level1" value="chemical">
+                                Химические процессы
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="process_level1" value="polymer">
+                                Переработка полимеров
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="process_level1" value="auxiliary">
+                                Вспомогательное
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 3-й уровень - функциональное назначение -->
+                    <div class="filter-group">
+                        <h3>Функциональный тип</h3>
+                        <select name="functional_type" class="filter-select">
+                            <option value="">Все типы</option>
+                            <optgroup label="Механические">
+                                <option value="grizzly">Грохоты</option>
+                                <option value="classifier">Классификаторы</option>
+                                <option value="crusher">Дробилки</option>
+                                <option value="mill">Мельницы</option>
+                                <option value="mixer">Смесители</option>
+                                <option value="feeder">Питатели</option>
+                                <option value="dosator">Дозаторы</option>
+                            </optgroup>
+                            <optgroup label="Гидромеханические">
+                                <option value="settler">Отстойники</option>
+                                <option value="centrifuge">Центрифуги</option>
+                                <option value="separator">Сепараторы</option>
+                                <option value="hydrocyclone">Гидроциклоны</option>
+                                <option value="cyclone">Циклоны</option>
+                                <option value="scrubber">Скрубберы</option>
+                                <option value="filter">Фильтры</option>
+                                <option value="electrofilter">Электрофильтры</option>
+                                <option value="stirrer">Аппараты с мешалкой</option>
+                            </optgroup>
+                            <optgroup label="Тепловые">
+                                <option value="recuperative">Рекуперативные теплообменники</option>
+                                <option value="regenerative">Регенеративные теплообменники</option>
+                                <option value="contact">Контактные теплообменники</option>
+                                <option value="heat_pipe">Тепловые трубы</option>
+                                <option value="furnace">Тепловые печи</option>
+                                <option value="plasma">Плазматроны</option>
+                                <option value="evaporator">Выпарные аппараты</option>
+                                <option value="crystallizer">Кристаллизаторы</option>
+                            </optgroup>
+                            <optgroup label="Массообменные">
+                                <option value="absorption">Абсорбционные колонны</option>
+                                <option value="rectification">Ректификационные колонны</option>
+                                <option value="extraction">Экстракторы</option>
+                                <option value="adsorber">Адсорберы</option>
+                                <option value="ion_exchange">Ионообменные</option>
+                                <option value="baromembrane">Баромембранные</option>
+                                <option value="diffusion">Диффузионные</option>
+                                <option value="dryer">Сушилки</option>
+                                <option value="leaching">Растворения/выщелачивания</option>
+                            </optgroup>
+                        </select>
+                    </div>
+
+                    <!-- Отрасль -->
+                    <div class="filter-group">
+                        <h3>Отрасль</h3>
+                        <select name="industry" class="filter-select">
+                            <option value="">Все отрасли</option>
+                            <option value="chemical">Химическая</option>
+                            <option value="biochemical">Биохимическая</option>
+                            <option value="oil_gas">Нефтегазопереработка</option>
+                            <option value="food">Пищевая</option>
+                            <option value="pharma">Фармакологическая</option>
+                            <option value="construction">Стройматериалы</option>
+                            <option value="metallurgy">Металлургия</option>
+                            <option value="energy">Энергетика</option>
+                        </select>
+                    </div>
+
+                    <!-- Стадия процесса -->
+                    <div class="filter-group">
+                        <h3>Стадия процесса</h3>
+                        <select name="stage" class="filter-select">
+                            <option value="">Все стадии</option>
+                            <option value="preparation">Подготовка сырья</option>
+                            <option value="reaction">Реакция</option>
+                            <option value="separation">Разделение</option>
+                            <option value="purification">Очистка</option>
+                            <option value="mixing">Смешивание</option>
+                            <option value="disposal">Утилизация</option>
+                        </select>
+                    </div>
+
+                    <!-- Фазовое состояние -->
+                    <div class="filter-group">
+                        <h3>Фазовое состояние</h3>
+                        <div class="filter-options">
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="phase" value="gas"> Газ
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="phase" value="liquid"> Жидкость
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="phase" value="solid"> Твердое тело
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Дисперсная система -->
+                    <div class="filter-group">
+                        <h3>Дисперсная система</h3>
+                        <select name="dispersion" class="filter-select">
+                            <option value="">Все типы</option>
+                            <option value="emulsion">Эмульсия</option>
+                            <option value="aerosol">Аэрозоль/туман</option>
+                            <option value="foam">Пена</option>
+                            <option value="suspension">Суспензия</option>
+                            <option value="paste">Паста</option>
+                            <option value="powder">Порошок</option>
+                            <option value="granules">Гранулы</option>
+                        </select>
+                    </div>
+
+                    <!-- Режим работы -->
+                    <div class="filter-group">
+                        <h3>Режим работы</h3>
+                        <select name="operation_mode" class="filter-select">
+                            <option value="">Все режимы</option>
+                            <option value="batch">Периодический</option>
+                            <option value="continuous">Непрерывный</option>
+                            <option value="semi_continuous">Полунепрерывный</option>
+                        </select>
+                    </div>
+
+                    <!-- Материал исполнения -->
+                    <div class="filter-group">
+                        <h3>Материал исполнения</h3>
+                        <select name="material" class="filter-select">
+                            <option value="">Все материалы</option>
+                            <option value="carbon_steel">Углеродистая сталь</option>
+                            <option value="stainless_steel">Нержавеющая сталь</option>
+                            <option value="titanium">Титан</option>
+                            <option value="nonferrous">Цветные металлы</option>
+                            <option value="polymer">Полимеры</option>
+                            <option value="coated">С покрытием</option>
+                            <option value="lined">Футеровка</option>
+                            <option value="enameled">Эмалированное</option>
+                            <option value="rubberized">Гуммированное</option>
+                        </select>
+                    </div>
+
+                    <!-- Санитарный класс -->
+                    <div class="filter-group">
+                        <h3>Санитарный класс</h3>
+                        <select name="sanitary_class" class="filter-select">
+                            <option value="">Все классы</option>
+                            <option value="food">Пищевой</option>
+                            <option value="pharma">Фармакологический</option>
+                            <option value="industrial">Общепромышленный</option>
+                            <option value="toxic">Токсичный</option>
+                        </select>
+                    </div>
+
+                    <!-- Статус -->
+                    <div class="filter-group">
+                        <h3>Статус</h3>
+                        <select name="status" class="filter-select">
+                            <option value="">Все статусы</option>
+                            <option value="serial">Серийное</option>
+                            <option value="prototype">Опытное</option>
+                            <option value="discontinued">Снято с производства</option>
+                            <option value="custom">Заказное</option>
+                        </select>
+                    </div>
+
+                    <!-- Конструктивные особенности -->
+                    <div class="filter-group">
+                        <h3>Конструктивные особенности</h3>
+                        <div class="filter-options">
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="has_stirrer" value="true"> С мешалкой
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="has_jacket" value="true"> С рубашкой
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="has_coil" value="true"> Со змеевиком
+                            </label>
+                            <label class="filter-checkbox">
+                                <input type="checkbox" name="vacuum" value="true"> Вакуум
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="filter-actions">
+                    <button type="submit" class="apply-btn">Применить фильтры</button>
+                    <a href="{% url 'catalog' %}" class="reset-btn">Сбросить фильтры</a>
+                </div>
+            </form>
+        </div>

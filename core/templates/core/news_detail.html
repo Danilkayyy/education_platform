@@ -1,0 +1,32 @@
+{% extends "core/base_site.html" %}
+{% load static %}
+{% block title %}{{ news.title }}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'core/css/pages/news_detail.css' %}">{% endblock %}
+{% block content %}
+
+    <div class="container">
+        <div class="news-content">
+            <h1>{{ news.title }}</h1>
+            <div class="date">{{ news.created_at|date:"d.m.Y" }}</div>
+
+            {% if news.image %}
+            <img src="{{ news.image.url }}" alt="{{ news.title }}" style="max-width: 100%; margin-bottom: 20px; border-radius: 5px;">
+            {% endif %}
+
+            <div class="text">
+                {{ news.content|linebreaks }}
+            </div>
+
+            {% if news.external_link %}
+            <p><a href="{{ news.external_link }}" target="_blank" style="color: #2749A1;">Перейти по внешней ссылке →</a></p>
+            {% endif %}
+
+            {% if news.attachment %}
+            <p><a href="{{ news.attachment.url }}" target="_blank" style="color: #2749A1;">Скачать прикрепленный файл →</a></p>
+            {% endif %}
+
+            <a href="{% url 'news_list' %}" class="back-link">← Назад к новостям</a>
+        </div>
+    </div>
+
+{% endblock %}

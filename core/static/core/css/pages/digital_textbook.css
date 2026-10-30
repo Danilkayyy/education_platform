@@ -1,0 +1,581 @@
+* {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+        }
+
+        body {
+            background-color: #ffffff;
+            color: #2c3e50;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Верхний заголовок */
+        .platform-header {
+            background: linear-gradient(135deg, #2749A1 0%, #1f397d 100%);
+            color: white;
+            text-align: center;
+            padding: 12px 16px;
+            font-size: clamp(14px, 4vw, 20px);
+            font-weight: 600;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 12px rgba(39,73,161,0.2);
+            border-bottom: 3px solid #ff6b00;
+            flex-shrink: 0;
+        }
+
+        /* Шапка */
+        .header {
+            background-color: #fff;
+            padding: 12px 16px;
+            border-bottom: 1px solid #e1e8ed;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            flex-shrink: 0;
+        }
+
+        .header-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .nav-links {
+            display: flex;
+            list-style: none;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .nav-links a {
+            text-decoration: none;
+            color: #2749A1;
+            font-weight: 600;
+            font-size: 14px;
+            transition: color 0.3s;
+            padding: 5px 0;
+            border-bottom: 2px solid transparent;
+        }
+
+        @media (max-width: 600px) {
+            .nav-links a {
+                font-size: 12px;
+            }
+            .nav-links {
+                gap: 12px;
+            }
+        }
+
+        .nav-links a:hover {
+            color: #ff6b00;
+            border-bottom-color: #ff6b00;
+        }
+
+        .nav-links a.active {
+            color: #ff6b00;
+            border-bottom-color: #ff6b00;
+        }
+
+        .auth-buttons {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .auth-buttons a {
+            text-decoration: none;
+            color: #2749A1;
+            font-weight: 600;
+            font-size: 14px;
+            padding: 6px 16px;
+            border: 2px solid #2749A1;
+            border-radius: 5px;
+            transition: all 0.3s;
+        }
+
+        .auth-buttons a:hover {
+            background-color: #2749A1;
+            color: white;
+        }
+
+        .auth-buttons button {
+            background: none;
+            border: 2px solid #2749A1;
+            color: #2749A1;
+            font-weight: bold;
+            padding: 6px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+
+        .auth-buttons button:hover {
+            background-color: #2749A1;
+            color: white;
+        }
+
+        .auth-buttons span {
+            font-size: 14px;
+            color: #2749A1;
+        }
+
+        /* Основной контейнер */
+        .main-container {
+            display: flex;
+            flex: 1;
+            padding: 16px;
+            gap: 16px;
+            background-color: #f8fafc;
+            min-height: 0;
+        }
+
+        @media (max-width: 900px) {
+            .main-container {
+                flex-direction: column;
+                min-height: auto;
+            }
+        }
+
+        /* Левая панель - PDF просмотрщик */
+        .pdf-container {
+            flex: 1;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            height: calc(100vh - 140px);
+        }
+
+        @media (max-width: 900px) {
+            .pdf-container {
+                height: 55vh;
+                min-height: 400px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .pdf-container {
+                height: 45vh;
+                min-height: 350px;
+            }
+        }
+
+        .pdf-header {
+            padding: 12px 16px;
+            background: linear-gradient(135deg, #2c3e50, #1a2632);
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .pdf-header h2 {
+            font-size: clamp(14px, 4vw, 18px);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pdf-header h2 span {
+            background: #ff6b00;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+        }
+
+        .pdf-controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .page-jump {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 20px;
+            padding: 4px 6px;
+        }
+
+        .page-jump input {
+            width: 72px;
+            height: 32px;
+            border: none;
+            border-radius: 16px;
+            padding: 0 10px;
+            font-size: 12px;
+            text-align: center;
+            outline: none;
+        }
+
+        .page-jump button {
+            width: auto;
+            min-width: 40px;
+            padding: 0 10px;
+            border-radius: 16px;
+            font-size: 12px;
+        }
+
+        .pdf-controls button {
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        @media (max-width: 480px) {
+            .pdf-controls button {
+                width: 28px;
+                height: 28px;
+                font-size: 14px;
+            }
+        }
+
+        .pdf-controls button:hover {
+            background: #ff6b00;
+            transform: scale(1.05);
+        }
+
+        .pdf-controls span {
+            display: flex;
+            align-items: center;
+            padding: 0 8px;
+            font-size: 12px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 20px;
+            height: 32px;
+            white-space: nowrap;
+        }
+
+        .pdf-viewer {
+            flex: 1;
+            background: #525659;
+            overflow: auto;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 16px;
+            position: relative;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        #pdf-canvas {
+            display: block;
+            margin: 0 auto;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            background: white;
+            width: auto;
+            height: auto;
+            max-width: 100%;
+            transition: all 0.1s ease;
+        }
+
+        .page-info-overlay {
+            position: absolute;
+            bottom: 16px;
+            right: 16px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 6px 12px;
+            border-radius: 30px;
+            font-size: 12px;
+            z-index: 100;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        /* Правая панель - AI чат */
+        .chat-container {
+            width: 380px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #e1e8ed;
+            height: calc(100vh - 140px);
+        }
+
+        @media (max-width: 900px) {
+            .chat-container {
+                width: 100%;
+                height: 450px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .chat-container {
+                height: 400px;
+            }
+        }
+
+        .chat-header {
+            padding: 12px 16px;
+            background: linear-gradient(135deg, #2749A1, #1f397d);
+            color: white;
+        }
+
+        .chat-header h3 {
+            font-size: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .chat-header p {
+            font-size: 11px;
+            opacity: 0.8;
+            margin-top: 4px;
+        }
+
+        .chat-status {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 4px;
+            font-size: 10px;
+        }
+
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #4caf50;
+            display: inline-block;
+            animation: pulse 2s infinite;
+        }
+
+        .status-indicator.offline {
+            background: #f44336;
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: #f8fafc;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .message {
+            display: flex;
+            gap: 8px;
+            max-width: 90%;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+
+        .message-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #2749A1;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+
+        .message.user .message-avatar {
+            background: #ff6b00;
+        }
+
+        .message-content {
+            background: white;
+            padding: 10px 14px;
+            border-radius: 16px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            font-size: 13px;
+            line-height: 1.45;
+            border-bottom-left-radius: 4px;
+            word-break: break-word;
+        }
+
+        .message-content a.page-link {
+            color: #2749A1;
+            font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+            cursor: pointer;
+        }
+
+        .message.user .message-content a.page-link {
+            color: white;
+        }
+
+        .message.user .message-content {
+            background: #2749A1;
+            color: white;
+            border-bottom-right-radius: 4px;
+            border-bottom-left-radius: 16px;
+        }
+
+        .message-time {
+            font-size: 9px;
+            color: #95a5a6;
+            margin-top: 4px;
+            text-align: right;
+        }
+
+        .message.user .message-time {
+            color: rgba(255,255,255,0.7);
+        }
+
+        /* Индикатор печатания */
+        .typing-indicator {
+            display: flex;
+            gap: 4px;
+            padding: 10px 14px;
+            background: white;
+            border-radius: 16px;
+            border-bottom-left-radius: 4px;
+            width: fit-content;
+        }
+
+        .typing-indicator span {
+            width: 7px;
+            height: 7px;
+            background: #95a5a6;
+            border-radius: 50%;
+            animation: typing 1.4s infinite;
+        }
+
+        .typing-indicator span:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+
+        .typing-indicator span:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+
+        @keyframes typing {
+            0%, 60%, 100% {
+                transform: translateY(0);
+                opacity: 0.6;
+            }
+            30% {
+                transform: translateY(-5px);
+                opacity: 1;
+            }
+        }
+
+        /* Поле ввода */
+        .chat-input {
+            padding: 12px 16px;
+            border-top: 1px solid #e1e8ed;
+            background: white;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .chat-input input {
+            flex: 1;
+            padding: 10px 14px;
+            border: 2px solid #e1e8ed;
+            border-radius: 25px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .chat-input input:focus {
+            outline: none;
+            border-color: #2749A1;
+        }
+
+        .chat-input button {
+            background: #2749A1;
+            color: white;
+            border: none;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .chat-input button:hover:not(:disabled) {
+            background: #ff6b00;
+            transform: scale(1.05);
+        }
+
+        .chat-input button:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+
+        /* Скроллбар */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+
+
+/* Keep the two-panel reader between the shared site navigation and viewport bottom. */
+.textbook-page .site-layout {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}

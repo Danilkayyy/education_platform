@@ -1,0 +1,13 @@
+{% extends "admin/index.html" %}
+
+{% block content %}
+  {% if user.is_superuser %}
+    <div class="module" style="margin-bottom: 20px;">
+      <h2>Состояние сервера</h2>
+      <div style="padding: 12px 16px;">
+        <a class="button" href="{% url 'admin_monitoring' %}">Открыть мониторинг</a>
+      </div>
+    </div>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

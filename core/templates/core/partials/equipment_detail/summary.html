@@ -1,0 +1,12 @@
+<!-- Полное описание аппарата -->
+        {% if equipment.full_description %}
+        <div class="full-description">
+            <h3>📝Краткое описание оборудования</h3>
+            <p>{{ equipment.full_description|linebreaks }}</p>
+        </div>
+        {% endif %}
+
+        <!-- Кнопка назад -->
+        <a href="{% url 'catalog' %}" class="back-button">
+            ← Вернуться в каталог
+        </a>

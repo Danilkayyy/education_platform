@@ -1,0 +1,32 @@
+<!-- Правая панель - AI чат -->
+        <div class="chat-container">
+            <div class="chat-header">
+                <h3>
+                    <span>🤖</span> AI-помощник по учебнику
+                </h3>
+                <p>Задайте вопрос по учебнику</p>
+                <div class="chat-status">
+                    <span class="status-indicator" id="aiStatus"></span>
+                    <span id="aiStatusText">Проверка соединения...</span>
+                </div>
+            </div>
+
+            <div class="chat-messages" id="chatMessages">
+                <div class="message ai">
+                    <div class="message-avatar">AI</div>
+                    <div class="message-content">
+                        Здравствуйте! Я AI-помощник по учебнику. Задайте вопрос.
+                        <div class="message-time" id="startTime"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chat-input">
+                <div class="input-group">
+                    <input type="text" id="questionInput" value="{{ initial_question }}" maxlength="2000" placeholder="Напишите вопрос...">
+                    <button type="button" id="sendButton" aria-label="Отправить вопрос">
+                        <span>➤</span>
+                    </button>
+                </div>
+            </div>
+        </div>

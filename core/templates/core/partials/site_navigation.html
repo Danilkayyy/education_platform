@@ -1,0 +1,25 @@
+<nav class="nav-bar" aria-label="Основная навигация">
+    <div class="nav-bar__inner">
+        <ul class="nav-bar__links">
+            <li><a href="{% url 'home' %}" {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>Главная</a></li>
+            <li><a href="{% url 'news_list' %}" {% if request.resolver_match.url_name == 'news_list' or request.resolver_match.url_name == 'news_detail' %}aria-current="page"{% endif %}>Новости</a></li>
+            <li><a href="{% url 'catalog' %}" {% if request.resolver_match.url_name == 'catalog' or request.resolver_match.url_name == 'equipment_detail' %}aria-current="page"{% endif %}>Каталог оборудования</a></li>
+            <li><a href="{% url 'digital_textbook' %}" {% if request.resolver_match.url_name == 'digital_textbook' %}aria-current="page"{% endif %}>Цифровой учебник</a></li>
+            <li><a href="{% url 'catalog' %}?feature=trainer">VR-тренажеры</a></li>
+            <li><a href="{% url 'catalog' %}?feature=3d">3D-модели</a></li>
+            <li><a href="{% url 'catalog' %}?feature=vr">Модуль VR</a></li>
+        </ul>
+        <div class="nav-bar__auth">
+            {% if user.is_authenticated %}
+                <span>Привет, <strong>{{ user.username }}</strong>!</span>
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit">Выйти</button>
+                </form>
+            {% else %}
+                <a href="{% url 'login' %}">Войти</a>
+                <a href="{% url 'register' %}">Регистрация</a>
+            {% endif %}
+        </div>
+    </div>
+</nav>

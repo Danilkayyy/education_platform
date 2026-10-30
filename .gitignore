@@ -1,0 +1,16 @@
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+*.env
+
+# Runtime and generated data
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+staticfiles/
+media/
+db.sqlite3
+db.sqlite3-*
+core/chroma_db/

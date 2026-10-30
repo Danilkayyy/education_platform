@@ -1,0 +1,2 @@
+DATA_SOURCE_NAME='user=prometheus host=/run/postgresql dbname=postgres'
+ARGS='--web.listen-address=127.0.0.1:9187'

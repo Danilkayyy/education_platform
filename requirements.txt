@@ -1,0 +1,23 @@
+# Django
+Django==5.2.18
+Pillow==10.4.0
+psycopg[binary]==3.2.13
+redis==5.2.1
+django-redis==5.4.0
+celery==5.4.0
+
+# PDF
+pypdf==5.1.0
+PyMuPDF==1.24.14
+
+# AI / RAG (Chroma + embeddings)
+# PyTorch ставьте отдельно ДО этого файла (см. README):
+#   pip install torch==2.2.2 --index-url https://download.pytorch.org/whl/cpu
+chromadb==0.5.23
+langchain-chroma==0.1.4
+langchain-core==0.3.28
+langchain-huggingface==0.1.2
+sentence-transformers==3.3.1
+
+# GigaChat API
+httpx==0.28.1

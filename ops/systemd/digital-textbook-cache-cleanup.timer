@@ -1,0 +1,11 @@
+[Unit]
+Description=Run private textbook page cache cleanup daily
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+Unit=digital-textbook-cache-cleanup.service
+
+[Install]
+WantedBy=timers.target

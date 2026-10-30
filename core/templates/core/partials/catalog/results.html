@@ -1,0 +1,91 @@
+<!-- Результаты -->
+        <div class="results-header">
+            <span class="results-count">Найдено: {{ page_obj.paginator.count }} шт.</span>
+            <select class="sort-select" onchange="window.location.href=this.value">
+                <option value="?{% for key,value in request.GET.items %}{% if key != 'sort' %}{{ key }}={{ value }}&{% endif %}{% endfor %}sort=name">
+                    По названию (А-Я)
+                </option>
+                <option value="?{% for key,value in request.GET.items %}{% if key != 'sort' %}{{ key }}={{ value }}&{% endif %}{% endfor %}sort=-name">
+                    По названию (Я-А)
+                </option>
+            </select>
+        </div>
+
+        <!-- Карточки -->
+        <div class="cards-grid">
+            {% for item in page_obj %}
+            <div class="card">
+                <div class="card-image">
+                    {% if item.image %}
+                        <img src="{{ item.image.url }}" alt="{{ item.name }}" loading="lazy">
+                    {% else %}
+                        <span>Нет изображения</span>
+                    {% endif %}
+                </div>
+
+                <h3>{{ item.name }}</h3>
+
+                <div class="card-meta">
+                    {% if item.process_level1 %}
+                        <span class="card-badge">{{ item.get_process_level1_display|truncatechars:20 }}</span>
+                    {% endif %}
+                    {% if item.functional_type %}
+                        <span class="card-badge">{{ item.get_functional_type_display|truncatechars:20 }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="card-desc">
+                    {{ item.short_description|default:item.description|default:"Нет описания"|truncatechars:120 }}
+                </div>
+
+                <div class="card-links">
+                    {% if item.path_to_3d or item.model_3d_file %}
+                        <a href="{% url 'equipment_detail' item.id %}" class="card-link">3D</a>
+                    {% endif %}
+                    {% if item.path_to_vr %}
+                        <a href="{{ item.path_to_vr }}" class="card-link" target="_blank">VR</a>
+                    {% endif %}
+                    {% if item.path_to_trainer %}
+                        <a href="{{ item.path_to_trainer }}" class="card-link" target="_blank">Тренажер</a>
+                    {% endif %}
+                </div>
+
+                <a href="{% url 'equipment_detail' item.id %}" class="detail-btn">
+                    Подробнее
+                </a>
+            </div>
+            {% empty %}
+            <div style="grid-column: 1/-1; text-align: center; padding: 40px; background: white; border: 1px solid #e1e8ed; border-radius: 8px;">
+                <div style="font-size: 48px; margin-bottom: 15px;">🔍</div>
+                <h3 style="color: #2c3e50; margin-bottom: 10px;">{% if feature_filter %}В этом разделе пока нет оборудования{% else %}Оборудование не найдено{% endif %}</h3>
+                <p style="color: #7f8c8d;">{% if feature_filter %}Добавьте соответствующие модели или тренажёры в карточках оборудования.{% else %}Попробуйте изменить параметры поиска{% endif %}</p>
+                <a href="{% url 'catalog' %}" class="detail-btn" style="margin-top: 20px;">Сбросить все фильтры</a>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- Пагинация -->
+        {% if page_obj.has_other_pages %}
+        <div class="pagination">
+            {% if page_obj.has_previous %}
+                <a href="?{% if catalog_querystring %}{{ catalog_querystring }}&{% endif %}page=1">«</a>
+                <a href="?{% if catalog_querystring %}{{ catalog_querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">‹</a>
+            {% endif %}
+
+            {% for num in page_obj.paginator.page_range %}
+                {% if page_obj.number == num %}
+                    <span class="current">{{ num }}</span>
+                {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                    <a href="?{% if catalog_querystring %}{{ catalog_querystring }}&{% endif %}page={{ num }}">{{ num }}</a>
+                {% endif %}
+            {% endfor %}
+
+            {% if page_obj.has_next %}
+                <a href="?{% if catalog_querystring %}{{ catalog_querystring }}&{% endif %}page={{ page_obj.next_page_number }}">›</a>
+                <a href="?{% if catalog_querystring %}{{ catalog_querystring }}&{% endif %}page={{ page_obj.paginator.num_pages }}">»</a>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        
+    </div>

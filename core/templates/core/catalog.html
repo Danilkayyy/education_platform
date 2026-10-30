@@ -1,0 +1,9 @@
+{% extends "core/base_site.html" %}
+{% load static %}
+{% block title %}Каталог оборудования{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'core/css/pages/catalog.css' %}">{% endblock %}
+{% block content %}
+{% include "core/partials/catalog/search.html" %}
+{% include "core/partials/catalog/filters.html" %}
+{% include "core/partials/catalog/results.html" %}
+{% endblock %}

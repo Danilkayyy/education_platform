@@ -1,0 +1,31 @@
+/* Coolors Exported Palette - https://coolors.co/1c2321-fb5607-72a98f-fefffe-3a86ff */
+
+- CSV
+
+1c2321,fb5607,72a98f,fefffe,3a86ff
+
+- With #
+
+#1c2321, #fb5607, #72a98f, #fefffe, #3a86ff
+
+- Array
+
+["1c2321","fb5607","72a98f","fefffe","3a86ff"]
+
+- Object
+
+{"Carbon Black":"1c2321","Blaze Orange":"fb5607","Muted Teal":"72a98f","White":"fefffe","Azure Blue":"3a86ff"}
+
+- Extended Array
+
+[{"name":"Carbon Black","hex":"1c2321","rgb":[28,35,33],"cmyk":[20,0,6,86],"hsb":[163,20,14],"hsl":[163,11,12],"lab":[13,-4,0]},{"name":"Blaze Orange","hex":"fb5607","rgb":[251,86,7],"cmyk":[0,66,97,2],"hsb":[19,97,98],"hsl":[19,97,51],"lab":[59,60,68]},{"name":"Muted Teal","hex":"72a98f","rgb":[114,169,143],"cmyk":[33,0,15,34],"hsb":[152,33,66],"hsl":[152,24,55],"lab":[65,-24,8]},{"name":"White","hex":"fefffe","rgb":[254,255,254],"cmyk":[0,0,0,0],"hsb":[120,0,100],"hsl":[120,100,100],"lab":[100,0,0]},{"name":"Azure Blue","hex":"3a86ff","rgb":[58,134,255],"cmyk":[77,47,0,0],"hsb":[217,77,100],"hsl":[217,100,61],"lab":[57,18,-67]}]
+
+- XML
+
+<palette>
+  <color name="Carbon Black" hex="1c2321" r="28" g="35" b="33" />
+  <color name="Blaze Orange" hex="fb5607" r="251" g="86" b="7" />
+  <color name="Muted Teal" hex="72a98f" r="114" g="169" b="143" />
+  <color name="White" hex="fefffe" r="254" g="255" b="254" />
+  <color name="Azure Blue" hex="3a86ff" r="58" g="134" b="255" />
+</palette>

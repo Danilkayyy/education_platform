@@ -1,0 +1,80 @@
+<!-- Кнопки действий -->
+                <div class="action-buttons">
+                    <!-- Кнопка 3D модели -->
+                    {% if equipment.model_3d_file %}
+                        <a href="javascript:void(0);"
+                           onclick="open3DViewer('{{ equipment.model_3d_file.url }}')"
+                           class="action-btn model3d-btn"
+                           style="background: linear-gradient(135deg, #2749A1, #1f397d);">
+                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                <span style="font-size: 1.3em;">🎮</span>
+                                <span>3D модель</span>
+                            </span>
+                        </a>
+                    {% else %}
+                        <span class="action-btn model3d-btn disabled"
+                              style="background: linear-gradient(135deg, #95a5a6, #7f8c8d);">
+                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                <span style="font-size: 1.3em;">🎮</span>
+                                <span>3D модель</span>
+                            </span>
+                        </span>
+                    {% endif %}
+
+                    <!-- Кнопка VR модели -->
+                    {% if equipment.path_to_vr %}
+                        <a href="{{ equipment.path_to_vr }}"
+                           class="action-btn vr-btn"
+                           target="_blank"
+                           style="background: linear-gradient(135deg, #9b59b6, #8e44ad);">
+                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                <span style="font-size: 1.3em;">🥽</span>
+                                <span>VR модель</span>
+                            </span>
+                        </a>
+                    {% else %}
+                        <span class="action-btn vr-btn disabled"
+                              style="background: linear-gradient(135deg, #95a5a6, #7f8c8d);">
+                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                <span style="font-size: 1.3em;">🥽</span>
+                                <span>VR модель</span>
+                            </span>
+                        </span>
+                    {% endif %}
+
+                    <!-- Кнопка учебника с именной закладкой -->
+                    {% if equipment.bookmark_page %}
+                        <a href="{% if user.is_authenticated %}{{ textbook_url }}{% else %}{{ textbook_login_url }}{% endif %}"
+                           class="action-btn textbook-btn"
+                           style="background: linear-gradient(135deg, #8e44ad, #9b59b6);"
+                           title="{{ equipment.bookmark_display_name|default:equipment.name }} (стр. {{ equipment.bookmark_page }})">
+                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                <span style="font-size: 1.3em;">📚</span>
+                                <span>Учебник</span>
+                                {% if equipment.bookmark_display_name %}
+                                    <span style="font-size: 0.8em; background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 12px;">
+                                        {{ equipment.bookmark_display_name|truncatechars:20 }}
+                                    </span>
+                                {% endif %}
+                            </span>
+                        </a>
+                    {% elif equipment.path_to_trainer %}
+                        <a href="{{ equipment.path_to_trainer }}"
+                           class="action-btn trainer-btn"
+                           target="_blank"
+                           style="background: linear-gradient(135deg, #e67e22, #d35400);">
+                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                <span style="font-size: 1.3em;">📘</span>
+                                <span>Тренажер</span>
+                            </span>
+                        </a>
+                    {% else %}
+                        <span class="action-btn textbook-btn disabled"
+                              style="background: linear-gradient(135deg, #95a5a6, #7f8c8d);">
+                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+                                <span style="font-size: 1.3em;">📚</span>
+                                <span>Учебник</span>
+                            </span>
+                        </span>
+                    {% endif %}
+                </div>

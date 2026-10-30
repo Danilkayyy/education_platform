@@ -1,0 +1,47 @@
+groups:
+  - name: digital-textbook-infrastructure
+    rules:
+      - alert: MetricsTargetUnavailable
+        expr: up{job=~"node|postgres|redis"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} metrics exporter is unavailable"
+          description: "Prometheus has not been able to scrape this service for two minutes."
+
+      - alert: RootDiskSpaceLow
+        expr: 100 * node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} < 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 15% disk space remains on the root filesystem"
+          description: "Check media growth, backups, and application logs."
+
+      - alert: MemoryAvailableLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 10% of memory is available"
+          description: "Review Django workers, PostgreSQL, Redis, and the AI worker."
+
+      - alert: CpuUsageHigh
+        expr: 100 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100 > 85
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU usage has stayed above 85%"
+          description: "Inspect web requests and AI worker activity before scaling."
+
+      - alert: PostgreSQLConnectionsHigh
+        expr: sum(pg_stat_database_numbackends) > 75
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL has more than 75 open database connections"
+          description: "Inspect connection reuse and application worker counts."

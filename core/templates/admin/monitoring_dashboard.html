@@ -1,0 +1,158 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block title %}Мониторинг сервера | {{ site_title }}{% endblock %}
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'core/css/admin_monitoring.css' %}?v=5">
+{% endblock %}
+
+{% block content %}
+<div class="monitoring-page"
+     data-metrics-url="{{ monitoring_data_url }}"
+     data-csrf-token-url="{{ csrf_token_url }}"
+     data-journal-url="{{ journal_url }}"
+     data-load-start-url="{{ load_test_start_url }}"
+     data-load-stop-url="{{ load_test_stop_url }}">
+  <div class="monitoring-heading">
+    <div>
+      <h1>Мониторинг сервера</h1>
+      <p>Текущие показатели обновляются каждую секунду. История на графиках — за последний час.</p>
+      <p class="monitoring-updated">Обновлено: <time id="monitoring-last-updated">—</time></p>
+    </div>
+    <a class="button" href="{% url 'admin:index' %}">Вернуться в админку</a>
+  </div>
+
+  <nav class="monitoring-tabs" role="tablist" aria-label="Разделы мониторинга">
+    <button type="button" class="monitoring-tab" role="tab" id="monitoring-overview-tab"
+            aria-controls="monitoring-overview" aria-selected="true" data-monitoring-tab="overview">Показатели</button>
+    <button type="button" class="monitoring-tab" role="tab" id="monitoring-journal-tab"
+            aria-controls="monitoring-journal" aria-selected="false" data-monitoring-tab="journal">Журнал</button>
+  </nav>
+
+  <div id="monitoring-overview" role="tabpanel" aria-labelledby="monitoring-overview-tab">
+  <div id="monitoring-live-error" class="messagelist" role="status" aria-live="polite" hidden>
+    <div class="warning">Некоторые метрики временно недоступны. Данные обновятся при следующем опросе.</div>
+  </div>
+
+  <section class="metric-grid" aria-label="Текущие показатели">
+    <article class="metric-card">
+      <span class="metric-label">Процессор</span>
+      <strong data-metric-value="cpu_current">{% if cpu_current is not None %}{{ cpu_current|floatformat:1 }}%{% else %}—{% endif %}</strong>
+      <span class="metric-note">средняя занятость за 5 минут</span>
+    </article>
+    <article class="metric-card">
+      <span class="metric-label">Оперативная память</span>
+      <strong data-metric-value="memory_current">{% if memory_current is not None %}{{ memory_current|floatformat:1 }}%{% else %}—{% endif %}</strong>
+      <span class="metric-note">используется системой</span>
+    </article>
+    <article class="metric-card">
+      <span class="metric-label">Диск /</span>
+      <strong data-metric-value="disk">{% if disk is not None %}{{ disk|floatformat:1 }}%{% else %}—{% endif %}</strong>
+      <span class="metric-note">занято на системном разделе</span>
+    </article>
+    <article class="metric-card">
+      <span class="metric-label">Load average</span>
+      <strong data-metric-value="load_1m">{% if load_1m is not None %}{{ load_1m|floatformat:2 }}{% else %}—{% endif %}</strong>
+      <span class="metric-note">за 1 минуту</span>
+    </article>
+    <article class="metric-card">
+      <span class="metric-label">PostgreSQL</span>
+      <strong data-metric-value="postgres_connections">{% if postgres_connections is not None %}{{ postgres_connections|floatformat:0 }}{% else %}—{% endif %}</strong>
+      <span class="metric-note">активных соединений</span>
+    </article>
+    <article class="metric-card">
+      <span class="metric-label">Redis</span>
+      <strong data-metric-value="redis_memory_display">{{ redis_memory_display|default:"—" }}</strong>
+      <span class="metric-note">память · клиентов: <span data-metric-value="redis_clients">{{ redis_clients|default:"—" }}</span></span>
+    </article>
+    <article class="metric-card">
+      <span class="metric-label">AI очередь</span>
+      <strong data-metric-value="ai_jobs">{{ queued_ai_jobs }} / {{ running_ai_jobs }}</strong>
+      <span class="metric-note">ожидают / выполняются</span>
+    </article>
+  </section>
+
+  <section class="history-grid" aria-label="История нагрузки">
+    <article class="history-card">
+      <h2>CPU · последний час</h2>
+      <canvas data-metric-chart="cpu" aria-label="График загрузки CPU"></canvas>
+    </article>
+    <article class="history-card">
+      <h2>Память · последний час</h2>
+      <canvas data-metric-chart="memory" aria-label="График занятой памяти"></canvas>
+    </article>
+  </section>
+
+  <section class="target-card">
+    <h2>Резервное копирование</h2>
+    <ul>
+      <li>
+        <span>Состояние локальной копии</span>
+        <b id="backup-status" class="{% if backup_healthy %}is-up{% else %}is-down{% endif %}">{{ backup_status_text }}</b>
+      </li>
+      <li><span>Последний успешный запуск</span><b data-metric-value="backup_last_success">{{ backup_last_success|default:"Ещё не запускалось" }}</b></li>
+    </ul>
+    <p class="metric-note">База PostgreSQL и медиафайлы сохраняются на этом сервере ежедневно.</p>
+  </section>
+
+  <section class="target-card alert-card">
+    <h2>Оповещения</h2>
+    <p class="metric-note" data-alerts-empty {% if alerts_available and alerts %}hidden{% endif %}>
+      {% if not alerts_available %}Состояние правил Prometheus сейчас недоступно.{% elif alerts %}{% else %}Активных предупреждений нет.{% endif %}
+    </p>
+      <ul data-alerts-list {% if not alerts %}hidden{% endif %}>
+        {% for alert in alerts %}
+          <li>
+            <span><b>{{ alert.name }}</b><br>{{ alert.summary }}<br><small>{{ alert.description }}</small></span>
+            <b class="{% if alert.severity == 'critical' %}is-down{% else %}is-warning{% endif %}">{{ alert.state }} · {{ alert.severity }}</b>
+          </li>
+        {% endfor %}
+      </ul>
+  </section>
+
+  <section class="target-card">
+    <h2>Сбор метрик</h2>
+    <ul>
+      <li><span>Сервер</span><b data-target-status="node" class="{% if targets.node %}is-up{% else %}is-down{% endif %}">{% if targets.node %}В сети{% else %}Нет данных{% endif %}</b></li>
+      <li><span>PostgreSQL</span><b data-target-status="postgres" class="{% if targets.postgres %}is-up{% else %}is-down{% endif %}">{% if targets.postgres %}В сети{% else %}Нет данных{% endif %}</b></li>
+      <li><span>Redis</span><b data-target-status="redis" class="{% if targets.redis %}is-up{% else %}is-down{% endif %}">{% if targets.redis %}В сети{% else %}Нет данных{% endif %}</b></li>
+    </ul>
+  </section>
+
+  <section class="target-card load-test-card" aria-labelledby="load-test-title">
+    <h2 id="load-test-title">Проверка нагрузки</h2>
+    <p>1000 временных тестовых сессий · до 60 секунд · чтение учебника, каталога и 3D-моделей. Тестовые аккаунт и сессии удаляются автоматически; контент не изменяется.</p>
+    <div class="load-test-controls">
+      <button type="button" class="button" id="load-test-start">Нагрузка 1000 пользователей</button>
+      <button type="button" class="button button-secondary" id="load-test-stop" hidden>Остановить тест</button>
+    </div>
+    <p id="load-test-message" class="load-test-message" role="status" aria-live="polite">Тест не запускался</p>
+    <div id="load-test-results" class="load-test-results" hidden>
+      <span>Активны: <b data-load-value="active_users">0</b> / 1000</span>
+      <span>Запросы: <b data-load-value="requests_total">0</b></span>
+      <span>Сейчас: <b data-load-value="requests_per_second">0</b> req/s</span>
+      <span>Ошибки: <b data-load-value="errors">0</b></span>
+      <span>Средний ответ: <b data-load-value="average_latency_ms">0</b> мс</span>
+      <span>95-й процентиль: <b data-load-value="p95_latency_ms">—</b> мс</span>
+    </div>
+  </section>
+  </div>
+
+  <section id="monitoring-journal" class="target-card monitoring-journal-panel" role="tabpanel"
+           aria-labelledby="monitoring-journal-tab" hidden>
+    <div class="monitoring-journal-heading">
+      <div>
+        <h2>Журнал событий</h2>
+        <p class="metric-note">Последние 200 событий мониторинга хранятся в Redis до 7 дней.</p>
+      </div>
+      <button type="button" class="button" id="monitoring-journal-refresh">Обновить журнал</button>
+    </div>
+    <p id="monitoring-journal-status" role="status" aria-live="polite">Откройте вкладку, чтобы загрузить журнал.</p>
+    <ol id="monitoring-journal-list" class="monitoring-journal-list"></ol>
+  </section>
+</div>
+{{ chart_data|json_script:"monitoring-chart-data" }}
+{{ load_test|json_script:"monitoring-load-test-data" }}
+<script src="{% static 'core/js/admin_monitoring.js' %}?v=6" defer></script>
+{% endblock %}

@@ -1,0 +1,11 @@
+<!-- Хлебные крошки -->
+        <div class="breadcrumbs">
+            <a href="{% url 'catalog' %}">Каталог</a>
+            <span>›</span>
+            <a href="{% url 'catalog' %}?process_level1={{ equipment.process_level1|urlencode }}">{{ equipment.get_process_level1_display }}</a>
+            <span>›</span>
+            <span>{{ equipment.name|truncatechars:50 }}</span>
+        </div>
+
+        <!-- Заголовок карточки -->
+        <h1 class="card-title">{{ equipment.name }}</h1>

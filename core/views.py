@@ -1,0 +1,507 @@
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth import login
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import LoginView
+from django.core.paginator import Paginator
+from django.db import models
+from django.conf import settings
+from django.http import JsonResponse, HttpResponse, HttpResponseForbidden
+from django.urls import reverse
+from django.views.decorators.http import require_GET, require_POST
+from django.utils import timezone
+from django.core.cache import cache
+from .models import AIJob, News, Equipment, Textbook
+from .pdf_security import (
+    check_request_origin,
+    extract_page_pdf,
+    get_cached_page_path,
+    get_pdf_page_count,
+)
+import json
+import hashlib
+import hmac
+import logging
+import os
+import asyncio
+from urllib.parse import quote
+
+from .ai_queue import release_ai_slot, reserve_ai_slot
+from .tasks import run_ai_job
+
+logger = logging.getLogger(__name__)
+
+
+def _login_failure_key(kind, value):
+    digest = hmac.new(
+        settings.SECRET_KEY.encode('utf-8'),
+        f'{kind}:{value}'.encode('utf-8'),
+        hashlib.sha256,
+    ).hexdigest()
+    return f'auth:login-fail:{kind}:{digest}'
+
+
+def _increment_login_failure(key, timeout):
+    try:
+        if cache.add(key, 1, timeout=timeout):
+            return 1
+        return cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, timeout=timeout)
+        return 1
+    except Exception as exc:
+        logger.warning('Login rate limiter unavailable (%s)', type(exc).__name__)
+        return None
+
+
+class RateLimitedLoginView(LoginView):
+    """Limit failed logins by account and IP without throttling shared-NAT users."""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['remember_me_checked'] = self.request.POST.get('remember_me') == '1'
+        return context
+
+    def _login_identity(self):
+        username = (self.request.POST.get('username') or '').strip().casefold()[:254]
+        ip_address = (
+            self.request.META.get('HTTP_X_REAL_IP')
+            or self.request.META.get('REMOTE_ADDR', '')
+        )[:128]
+        account_key = _login_failure_key('account', username) if username else None
+        ip_key = _login_failure_key('ip', ip_address) if ip_address else None
+        return username, account_key, ip_key
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.method == 'POST':
+            username = (request.POST.get('username') or '').strip().casefold()[:254]
+            ip_address = (
+                request.META.get('HTTP_X_REAL_IP')
+                or request.META.get('REMOTE_ADDR', '')
+            )[:128]
+            try:
+                account_blocked = bool(username) and (
+                    cache.get(_login_failure_key('account', username), 0)
+                    >= settings.AUTH_LOGIN_ACCOUNT_FAILURE_LIMIT
+                )
+                ip_blocked = bool(ip_address) and (
+                    cache.get(_login_failure_key('ip', ip_address), 0)
+                    >= settings.AUTH_LOGIN_IP_FAILURE_LIMIT
+                )
+            except Exception as exc:
+                logger.warning('Login rate limiter unavailable (%s)', type(exc).__name__)
+                account_blocked = ip_blocked = False
+
+            if account_blocked or ip_blocked:
+                form = self.get_form()
+                form.add_error(None, 'Слишком много неудачных попыток. Повторите вход позже.')
+                response = self.render_to_response(self.get_context_data(form=form))
+                response.status_code = 429
+                return response
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        _, account_key, ip_key = self._login_identity()
+        if account_key:
+            _increment_login_failure(
+                account_key,
+                settings.AUTH_LOGIN_FAILURE_WINDOW,
+            )
+        if ip_key:
+            _increment_login_failure(
+                ip_key,
+                settings.AUTH_LOGIN_IP_FAILURE_WINDOW,
+            )
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        _, account_key, _ = self._login_identity()
+        if account_key:
+            try:
+                cache.delete(account_key)
+            except Exception as exc:
+                logger.warning('Could not clear login failure counter (%s)', type(exc).__name__)
+        response = super().form_valid(form)
+        if self.request.POST.get('remember_me') == '1':
+            # Keep this browser signed in for 30 days. The password itself is
+            # never stored; only Django's per-browser session cookie persists.
+            self.request.session.set_expiry(60 * 60 * 24 * 30)
+        else:
+            # Without the checkbox, end the login session when the browser closes.
+            self.request.session.set_expiry(0)
+        return response
+
+
+def _get_catalog_filter_options():
+    def load_options():
+        active_equipment = Equipment.objects.filter(is_active=True)
+        return {
+            'all_industries': list(
+                active_equipment.exclude(industry__isnull=True).exclude(industry='')
+                .values_list('industry', flat=True).distinct()
+            ),
+            'all_stages': list(
+                active_equipment.exclude(stage__isnull=True).exclude(stage='')
+                .values_list('stage', flat=True).distinct()
+            ),
+            'all_materials': list(
+                active_equipment.exclude(material__isnull=True).exclude(material='')
+                .values_list('material', flat=True).distinct()
+            ),
+        }
+
+    return cache.get_or_set('catalog_filter_options_v1', load_options, timeout=300)
+
+
+# ========== АВТОРИЗАЦИЯ ==========
+def register(request):
+    if request.method == 'POST':
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            return redirect('home')
+    else:
+        form = UserCreationForm()
+    return render(request, 'core/register.html', {'form': form})
+
+
+# ========== ГЛАВНАЯ ==========
+@login_required
+def home(request):
+    featured_equipment = Equipment.objects.filter(is_active=True).only(
+        'id', 'name', 'short_description', 'description', 'image', 'industry'
+    ).order_by('name')[:3]
+    return render(request, 'core/index.html', {
+        'featured_equipment': featured_equipment,
+    })
+
+
+# ========== НОВОСТИ ==========
+def news_list(request):
+    news = News.objects.filter(is_published=True).order_by('-created_at')
+    paginator = Paginator(news, 6)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+    return render(request, 'core/news_list.html', {'page_obj': page_obj})
+
+
+def news_detail(request, news_id):
+    news = get_object_or_404(News, id=news_id, is_published=True)
+    return render(request, 'core/news_detail.html', {'news': news})
+
+
+# ========== КАТАЛОГ ОБОРУДОВАНИЯ ==========
+def catalog(request):
+    # Базовая выборка - только активное оборудование
+    equipments = Equipment.objects.filter(is_active=True)
+
+    # === ПОИСК ===
+    search_query = (request.GET.get('q') or '').strip()[:200]
+    if search_query:
+        search_filter = models.Q()
+        for field in (
+            'name',
+            'short_description',
+            'full_description',
+            'description',
+            'functional_type',
+            'process_level1',
+            'process_level2',
+            'construction_features',
+        ):
+            search_filter |= models.Q(**{f'{field}__icontains': search_query})
+        equipments = equipments.filter(search_filter)
+
+    feature_filter = (request.GET.get('feature') or '').strip().lower()
+    feature_queries = {
+        '3d': (
+            models.Q(model_3d_file__iendswith='.glb')
+            | models.Q(model_3d_file__iendswith='.gltf')
+            | models.Q(path_to_3d__gt='')
+        ),
+        'vr': models.Q(path_to_vr__gt=''),
+        'trainer': models.Q(path_to_trainer__gt=''),
+    }
+    if feature_filter in feature_queries:
+        equipments = equipments.filter(feature_queries[feature_filter])
+
+    # === ФИЛЬТР ПО 1-му УРОВНЮ (характер процессов) ===
+    process_level1 = request.GET.getlist('process_level1')
+    if process_level1:
+        equipments = equipments.filter(process_level1__in=process_level1)
+
+    # === ФИЛЬТР ПО 3-му УРОВНЮ (функциональный тип) ===
+    functional_type = request.GET.get('functional_type')
+    if functional_type:
+        equipments = equipments.filter(functional_type=functional_type)
+
+    # === ФИЛЬТР ПО ОТРАСЛИ ===
+    industry = request.GET.get('industry')
+    if industry:
+        equipments = equipments.filter(industry=industry)
+
+    # === ФИЛЬТР ПО СТАДИИ ===
+    stage = request.GET.get('stage')
+    if stage:
+        equipments = equipments.filter(stage=stage)
+
+    # === ФИЛЬТР ПО ФАЗОВОМУ СОСТОЯНИЮ ===
+    phase = request.GET.getlist('phase')
+    if phase:
+        equipments = equipments.filter(phase__in=phase)
+
+    # === ФИЛЬТР ПО ДИСПЕРСНОЙ СИСТЕМЕ ===
+    dispersion = request.GET.get('dispersion')
+    if dispersion:
+        equipments = equipments.filter(dispersion=dispersion)
+
+    # === ФИЛЬТР ПО РЕЖИМУ РАБОТЫ ===
+    operation_mode = request.GET.get('operation_mode')
+    if operation_mode:
+        equipments = equipments.filter(operation_mode=operation_mode)
+
+    # === ФИЛЬТР ПО МАТЕРИАЛУ ===
+    material = request.GET.get('material')
+    if material:
+        equipments = equipments.filter(material=material)
+
+    # === ФИЛЬТР ПО САНИТАРНОМУ КЛАССУ ===
+    sanitary_class = request.GET.get('sanitary_class')
+    if sanitary_class:
+        equipments = equipments.filter(sanitary_class=sanitary_class)
+
+    # === ФИЛЬТР ПО СТАТУСУ ===
+    status = request.GET.get('status')
+    if status:
+        equipments = equipments.filter(status=status)
+
+    # === ФИЛЬТР ПО КОНСТРУКТИВНЫМ ОСОБЕННОСТЯМ ===
+    has_stirrer = request.GET.get('has_stirrer')
+    if has_stirrer:
+        equipments = equipments.filter(has_stirrer=True)
+
+    has_jacket = request.GET.get('has_jacket')
+    if has_jacket:
+        equipments = equipments.filter(has_jacket=True)
+
+    has_coil = request.GET.get('has_coil')
+    if has_coil:
+        equipments = equipments.filter(has_coil=True)
+
+    vacuum = request.GET.get('vacuum')
+    if vacuum:
+        equipments = equipments.filter(vacuum=True)
+
+    # === СОРТИРОВКА ===
+    sort = request.GET.get('sort')
+    equipments = equipments.order_by(sort if sort in {'name', '-name'} else 'name')
+
+    # === ПАГИНАЦИЯ ===
+    paginator = Paginator(equipments, 12)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+    query_params = request.GET.copy()
+    query_params.pop('page', None)
+
+    context = {
+        'page_obj': page_obj,
+        'feature_filter': feature_filter if feature_filter in feature_queries else '',
+        'catalog_querystring': query_params.urlencode(),
+        **_get_catalog_filter_options(),
+        'search_query': search_query,
+    }
+    return render(request, 'core/catalog.html', context)
+
+
+# ========== ДЕТАЛЬНАЯ СТРАНИЦА ОБОРУДОВАНИЯ ==========
+def equipment_detail(request, equipment_id):
+    equipment = get_object_or_404(Equipment, id=equipment_id, is_active=True)
+    textbook_url = None
+    textbook_login_url = None
+    if equipment.bookmark_page:
+        textbook_url = (
+            f"{reverse('digital_textbook')}?page={equipment.bookmark_page}"
+        )
+        textbook_login_url = (
+            f"{reverse('login')}?next={quote(textbook_url, safe='')}"
+        )
+    return render(request, 'core/equipment_detail.html', {
+        'equipment': equipment,
+        'textbook_url': textbook_url,
+        'textbook_login_url': textbook_login_url,
+    })
+
+
+# ========== ЦИФРОВОЙ УЧЕБНИК ==========
+@login_required
+def digital_textbook(request):
+    """Страница цифрового учебника с AI-чатом"""
+    try:
+        initial_page = max(1, int(request.GET.get('page', 1)))
+    except (TypeError, ValueError):
+        initial_page = 1
+
+    total_pages = get_pdf_page_count()
+    if total_pages > 0:
+        initial_page = min(initial_page, total_pages)
+    initial_question = (request.GET.get('question') or '').strip()[:2000]
+
+    return render(request, 'core/digital_textbook.html', {
+        'now': timezone.now(),
+        'initial_page': initial_page,
+        'total_pages': total_pages,
+        'initial_question': initial_question,
+    })
+
+
+# ========== AI ЧАТ API ==========
+@login_required
+@require_POST
+def ai_ask(request):
+    """Authenticated, CSRF-protected API endpoint for the AI assistant."""
+    if len(request.body) > 16 * 1024:
+        return JsonResponse({'error': 'Request is too large'}, status=413)
+
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+
+    if not isinstance(data, dict) or not isinstance(data.get('question'), str):
+        return JsonResponse({'error': 'A question is required'}, status=400)
+
+    question = data['question'].strip()
+    if not question:
+        return JsonResponse({'error': 'A question is required'}, status=400)
+    if len(question) > 2000:
+        return JsonResponse({'error': 'Question is too long'}, status=413)
+
+    # Keep an unconfigured local checkout usable; production always uses Celery.
+    if settings.DEBUG and not settings.REDIS_URL:
+        try:
+            from .tasks import get_ai_chat_service
+
+            answer = asyncio.run(get_ai_chat_service().ask(str(request.user.pk), question))
+            return JsonResponse({'answer': answer})
+        except Exception as exc:
+            logger.error('Local AI request failed (%s)', type(exc).__name__)
+            return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
+
+    minute = int(timezone.now().timestamp() // 60)
+    cache_key = f'ai_ask_rate_{request.user.pk}_{minute}'
+    if not cache.add(cache_key, 1, timeout=65):
+        try:
+            request_count = cache.incr(cache_key)
+        except ValueError:
+            cache.set(cache_key, 1, timeout=65)
+            request_count = 1
+        if request_count > 10:
+            return JsonResponse({'error': 'Too many requests'}, status=429)
+
+    job = None
+    try:
+        job = AIJob.objects.create(user=request.user, question=question)
+        if not reserve_ai_slot(str(job.pk)):
+            job.delete()
+            return JsonResponse(
+                {'error': 'AI очередь занята. Попробуйте отправить вопрос немного позже.'},
+                status=429,
+            )
+        try:
+            run_ai_job.delay(str(job.pk))
+        except Exception:
+            job.status = AIJob.Status.FAILED
+            job.question = ''
+            job.answer = 'Сервис временно недоступен. Попробуйте позже.'
+            job.save(update_fields=['status', 'question', 'answer', 'updated_at'])
+            release_ai_slot(str(job.pk))
+            return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
+        return JsonResponse({'job_id': str(job.pk), 'status': job.status}, status=202)
+    except Exception as exc:
+        if job is not None:
+            release_ai_slot(str(job.pk))
+            if job.status == AIJob.Status.QUEUED:
+                job.delete()
+        logger.error('AI request could not be queued (%s)', type(exc).__name__)
+        return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
+
+
+@login_required
+@require_GET
+def ai_status(request):
+    """Cached worker health; the embedding model lives only in the AI worker."""
+    if settings.DEBUG and not settings.REDIS_URL:
+        try:
+            from .tasks import get_ai_chat_service
+
+            status = get_ai_chat_service().get_status()
+            ready = bool(status.get('chroma_loaded'))
+            return JsonResponse({
+                'status': 'ok' if ready else 'error',
+                'vectors': status.get('vectors_count', 0),
+            })
+        except Exception as exc:
+            logger.debug('Local AI status check failed (%s)', type(exc).__name__)
+            return JsonResponse({'status': 'error', 'vectors': 0})
+
+    model_status = cache.get('ai_worker_model_status_v1') or {}
+    worker_online = bool(cache.get('ai_worker_heartbeat_v1'))
+    ready = bool(worker_online and model_status.get('ready'))
+    return JsonResponse({
+        'status': 'ok' if ready else 'error',
+        'vectors': model_status.get('vectors', 0),
+    })
+
+
+@login_required
+@require_GET
+def ai_job_status(request, job_id):
+    job = get_object_or_404(AIJob, pk=job_id, user=request.user)
+    response = {'status': job.status}
+    if job.status in {AIJob.Status.SUCCEEDED, AIJob.Status.FAILED}:
+        response['answer'] = job.answer
+    return JsonResponse(response)
+
+
+# ========== ЗАЩИЩЕННЫЙ PDF SERVING ==========
+def _pdf_security_headers(response):
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['X-Frame-Options'] = 'SAMEORIGIN'
+    response['Referrer-Policy'] = 'same-origin'
+    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    response['Pragma'] = 'no-cache'
+    response['Expires'] = '0'
+    return response
+
+
+@login_required
+@require_GET
+def serve_protected_pdf_page(request):
+    """Returns one page to a logged-in user through their session cookie."""
+    if not check_request_origin(request):
+        return HttpResponseForbidden('Cross-origin requests are not allowed')
+
+    try:
+        page_number = int(request.GET.get('page', 1))
+    except (TypeError, ValueError):
+        return HttpResponseForbidden('Invalid page number')
+
+    try:
+        if settings.DEBUG:
+            response = HttpResponse(extract_page_pdf(page_number), content_type='application/pdf')
+            response['X-PDF-Page'] = str(page_number)
+            response['Content-Disposition'] = 'inline'
+            return _pdf_security_headers(response)
+
+        page_path, cache_version = get_cached_page_path(page_number)
+    except FileNotFoundError:
+        return HttpResponseForbidden('PDF file not found')
+    except ValueError as exc:
+        return HttpResponseForbidden(str(exc))
+
+    response = HttpResponse(content_type='application/pdf')
+    response['X-Accel-Redirect'] = f'/_protected_textbook_pages/{cache_version}/{page_path.name}'
+    response['X-PDF-Page'] = str(page_number)
+    response['Content-Disposition'] = 'inline'
+    return _pdf_security_headers(response)

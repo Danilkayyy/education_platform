@@ -1,0 +1,63 @@
+<!-- Левая колонка: изображение и галерея -->
+            <div class="image-section">
+                <div class="main-image" onclick="openImageModal(currentImageUrl)">
+                    <img id="mainImage" src="{% if equipment.image %}{{ equipment.image.url }}{% else %}https://via.placeholder.com/400?text=Нет+изображения{% endif %}" alt="{{ equipment.name }}" loading="lazy">
+                </div>
+
+                <!-- Галерея изображений (листаемая) -->
+                {% if equipment.image or equipment.image_2 or equipment.image_3 or equipment.image_4 or equipment.image_5 %}
+                <div class="gallery-container">
+                    <!-- Кнопка "назад" -->
+                    <button class="gallery-nav prev" onclick="prevImage()">‹</button>
+
+                    <!-- Контейнер с миниатюрами -->
+                    <div class="gallery-track" id="galleryTrack">
+                        {% if equipment.image %}
+                        <div class="gallery-thumbnail active" onclick="changeImage('{{ equipment.image.url }}')">
+                            <img src="{{ equipment.image.url }}" alt="Фото 1">
+                        </div>
+                        {% endif %}
+
+                        {% if equipment.image_2 %}
+                        <div class="gallery-thumbnail" onclick="changeImage('{{ equipment.image_2.url }}')">
+                            <img src="{{ equipment.image_2.url }}" alt="Фото 2">
+                        </div>
+                        {% endif %}
+
+                        {% if equipment.image_3 %}
+                        <div class="gallery-thumbnail" onclick="changeImage('{{ equipment.image_3.url }}')">
+                            <img src="{{ equipment.image_3.url }}" alt="Фото 3">
+                        </div>
+                        {% endif %}
+
+                        {% if equipment.image_4 %}
+                        <div class="gallery-thumbnail" onclick="changeImage('{{ equipment.image_4.url }}')">
+                            <img src="{{ equipment.image_4.url }}" alt="Фото 4">
+                        </div>
+                        {% endif %}
+
+                        {% if equipment.image_5 %}
+                        <div class="gallery-thumbnail" onclick="changeImage('{{ equipment.image_5.url }}')">
+                            <img src="{{ equipment.image_5.url }}" alt="Фото 5">
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Кнопка "вперед" -->
+                    <button class="gallery-nav next" onclick="nextImage()">›</button>
+                </div>
+                {% endif %}
+
+                <!-- ОПИСАНИЕ ПОД КАРТИНКОЙ -->
+                {% if equipment.description %}
+                <div class="description-under-image">
+                    <p>{{ equipment.description }}</p>
+                </div>
+                {% endif %}
+
+                {% if equipment.scheme_numbers %}
+                <div class="scheme-numbers">
+                    <strong>Обозначения:</strong> {{ equipment.scheme_numbers }}
+                </div>
+                {% endif %}
+            </div>

@@ -1,0 +1,318 @@
+<!-- Атрибуты в сетке - ВСЕ ПОЛЯ С РУССКИМИ НАЗВАНИЯМИ ИЗ МОДЕЛИ -->
+                <!-- Атрибуты в сетке - С МЕТОДАМИ МОДЕЛИ -->
+                <div class="attributes-grid">
+                    <!-- Отрасли -->
+                    {% if equipment.industries %}
+                    <div class="attr-item">
+                        <div class="attr-label">Отрасли</div>
+                        <div class="tags">
+                            {% for code in equipment.get_industries_list %}
+                                <span class="tag">
+                                    {% if code == 'chemical' %}химическая
+                                    {% elif code == 'biochemical' %}биохимическая
+                                    {% elif code == 'oil_gas' %}нефтегазоперерабатывающая
+                                    {% elif code == 'food' %}пищевая
+                                    {% elif code == 'pharma' %}фармакологическая
+                                    {% elif code == 'construction' %}строительных материалов
+                                    {% elif code == 'metallurgy' %}металлургическая
+                                    {% elif code == 'energy' %}энергетическая
+                                    {% elif code == 'machine' %}машиностроение
+                                    {% elif code == 'pulp' %}целлюлозно-бумажная
+                                    {% elif code == 'mining' %}горнодобывающая
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Стадии процесса -->
+                    {% if equipment.stages %}
+                    <div class="attr-item">
+                        <div class="attr-label">Стадии процесса</div>
+                        <div class="tags">
+                            {% for code in equipment.get_stages_list %}
+                                <span class="tag">
+                                    {% if code == 'preparation' %}подготовка сырья
+                                    {% elif code == 'reaction' %}реакция
+                                    {% elif code == 'separation' %}разделение
+                                    {% elif code == 'purification' %}очистка
+                                    {% elif code == 'mixing' %}смешивание
+                                    {% elif code == 'disposal' %}утилизация
+                                    {% elif code == 'dosing' %}дозирование
+                                    {% elif code == 'transport' %}транспортировка
+                                    {% elif code == 'storage' %}хранение
+                                    {% elif code == 'heating' %}нагрев
+                                    {% elif code == 'molding' %}формование
+                                    {% elif code == 'cooling' %}охлаждение
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Фазовое состояние -->
+                    {% if equipment.phases %}
+                    <div class="attr-item">
+                        <div class="attr-label">Фазовое состояние</div>
+                        <div class="tags">
+                            {% for code in equipment.get_phases_list %}
+                                <span class="tag">
+                                    {% if code == 'gas' %}газ
+                                    {% elif code == 'liquid' %}жидкость
+                                    {% elif code == 'solid' %}твердое тело
+                                    {% elif code == 'plasma' %}плазма
+                                    {% elif code == 'mixed' %}смешанное
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Дисперсные системы -->
+                    {% if equipment.dispersions %}
+                    <div class="attr-item">
+                        <div class="attr-label">Дисперсные системы</div>
+                        <div class="tags">
+                            {% for code in equipment.get_dispersions_list %}
+                                <span class="tag">
+                                    {% if code == 'emulsion' %}эмульсия
+                                    {% elif code == 'aerosol' %}аэрозоль/туман
+                                    {% elif code == 'foam' %}пена
+                                    {% elif code == 'suspension' %}суспензия
+                                    {% elif code == 'paste' %}паста
+                                    {% elif code == 'powder' %}порошок
+                                    {% elif code == 'granules' %}гранулы
+                                    {% elif code == 'solution' %}раствор
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Режимы работы -->
+                    {% if equipment.operation_modes %}
+                    <div class="attr-item">
+                        <div class="attr-label">Режимы работы</div>
+                        <div class="tags">
+                            {% for code in equipment.get_operation_modes_list %}
+                                <span class="tag">
+                                    {% if code == 'batch' %}периодический
+                                    {% elif code == 'continuous' %}непрерывный
+                                    {% elif code == 'semi_continuous' %}полунепрерывный
+                                    {% elif code == 'cyclic' %}циклический
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Условия работы -->
+                    {% if equipment.conditions %}
+                    <div class="attr-item">
+                        <div class="attr-label">Условия работы</div>
+                        <div class="tags">
+                            {% for code in equipment.get_conditions_list %}
+                                <span class="tag">
+                                    {% if code == 'vacuum' %}вакуум
+                                    {% elif code == 'high_pressure' %}высокое давление
+                                    {% elif code == 'high_temp' %}высокая температура
+                                    {% elif code == 'low_temp' %}низкая температура
+                                    {% elif code == 'electromagnetic' %}электромагнитное поле
+                                    {% elif code == 'centrifugal' %}центробежное поле
+                                    {% elif code == 'aggressive' %}агрессивная среда
+                                    {% elif code == 'sterile' %}стерильные условия
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Материалы -->
+                    {% if equipment.materials %}
+                    <div class="attr-item">
+                        <div class="attr-label">Материалы</div>
+                        <div class="tags">
+                            {% for code in equipment.get_materials_list %}
+                                <span class="tag">
+                                    {% if code == 'carbon_steel' %}углеродистая сталь
+                                    {% elif code == 'stainless_steel' %}нержавеющая сталь
+                                    {% elif code == 'titanium' %}титан
+                                    {% elif code == 'nonferrous' %}цветные металлы
+                                    {% elif code == 'polymer' %}полимерные материалы
+                                    {% elif code == 'coated' %}с защитным покрытием
+                                    {% elif code == 'lined' %}футеровка
+                                    {% elif code == 'enameled' %}эмалированное
+                                    {% elif code == 'rubberized' %}гуммированное
+                                    {% elif code == 'ceramic' %}керамика
+                                    {% elif code == 'glass' %}стекло
+                                    {% elif code == 'ferroconcrete' %}железобетон
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Санитарные классы -->
+<!-- Санитарные классы -->
+{% if equipment.sanitary_classes %}
+<div class="attr-item">
+    <div class="attr-label">Санитарные классы</div>
+    <div class="tags">
+        {% for code in equipment.get_sanitary_classes_list %}
+            <span class="tag sanit-tag"
+                  data-description="{% if equipment.sanitary_classes_description %}{{ equipment.sanitary_classes_description }}{% endif %}">
+                {% if code == 'class_i' %}Класс I
+                {% elif code == 'class_ii' %}Класс II
+                {% elif code == 'class_iii' %}Класс III
+                {% elif code == 'class_iv' %}Класс IV
+                {% elif code == 'class_v' %}Класс V
+                {% elif code == 'food' %}🍽️ Пищевой
+                {% elif code == 'pharma' %}💊 Фарма
+                {% elif code == 'medical' %}🏥 Медицинский
+                {% else %}{{ code }}
+                {% endif %}
+            </span>
+        {% endfor %}
+    </div>
+</div>
+
+
+{% endif %}
+
+                    <!-- Классы взрывозащиты -->
+                    {% if equipment.explosion_classes %}
+                    <div class="attr-item">
+                        <div class="attr-label">Взрывозащита</div>
+                        <div class="tags">
+                            {% for code in equipment.get_explosion_classes_list %}
+                                <span class="tag">
+                                    {% if code == 'special' %}особо взрывобезопасное
+                                    {% elif code == 'standard' %}взрывобезопасное
+                                    {% elif code == 'increased' %}повышенной надёжности против взрыва
+                                    {% elif code == 'explosion_proof' %}взрывозащищенное
+                                    {% elif code == 'intrinsically_safe' %}искробезопасное
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Типы монтажа -->
+                    {% if equipment.mounting_types %}
+                    <div class="attr-item">
+                        <div class="attr-label">Типы монтажа</div>
+                        <div class="tags">
+                            {% for code in equipment.get_mounting_types_list %}
+                                <span class="tag">
+                                    {% if code == 'floor' %}напольное
+                                    {% elif code == 'frame' %}на раме
+                                    {% elif code == 'container' %}в контейнере
+                                    {% elif code == 'foundation' %}требуемый фундамент
+                                    {% elif code == 'mobile' %}мобильное
+                                    {% elif code == 'wall' %}настенное
+                                    {% elif code == 'ceiling' %}потолочное
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Статусы -->
+                    {% if equipment.statuses %}
+                    <div class="attr-item">
+                        <div class="attr-label">Статусы</div>
+                        <div class="tags">
+                            {% for code in equipment.get_statuses_list %}
+                                <span class="tag">
+                                    {% if code == 'serial' %}серийное
+                                    {% elif code == 'prototype' %}опытное
+                                    {% elif code == 'discontinued' %}снято с производства
+                                    {% elif code == 'custom' %}заказное
+                                    {% elif code == 'developing' %}в разработке
+                                    {% elif code == 'testing' %}испытывается
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Производительность -->
+                    {% if equipment.capacities %}
+                    <div class="attr-item">
+                        <div class="attr-label">Производительность</div>
+                        <div class="tags">
+                            {% for code in equipment.get_capacities_list %}
+                                <span class="tag">
+                                    {% if code == 'single' %}единичное производство
+                                    {% elif code == 'medium' %}среднетоннажное
+                                    {% elif code == 'large' %}крупнотоннажное
+                                    {% elif code == 'pilot' %}пилотное
+                                    {% elif code == 'laboratory' %}лабораторное
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Классы энергопотребления -->
+                    {% if equipment.energy_classes %}
+                    <div class="attr-item">
+                        <div class="attr-label">Энергопотребление</div>
+                        <div class="tags">
+                            {% for code in equipment.get_energy_classes_list %}
+                                <span class="tag">
+                                    {% if code == 'none' %}без потребления энергии
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Конструктивные особенности -->
+                    {% if equipment.construction_features %}
+                    <div class="attr-item">
+                        <div class="attr-label">Конструктивные особенности</div>
+                        <div class="tags">
+                            {% for code in equipment.get_construction_features_list %}
+                                <span class="tag">
+                                    {% if code == 'stirrer' %}с мешалкой
+                                    {% elif code == 'no_stirrer' %}без мешалки
+                                    {% elif code == 'jacket' %}с рубашкой
+                                    {% elif code == 'no_jacket' %}без рубашки
+                                    {% elif code == 'eljacket' %}с электрорубашкой
+                                    {% elif code == 'coil' %}со змеевиком
+                                    {% elif code == 'internal_he' %}с внутренним теплообменником
+                                    {% elif code == 'explosion_proof_design' %}взрывозащищенное исполнение
+                                    {% elif code == 'corrosion_resistant' %}коррозионностойкое
+                                    {% else %}{{ code }}
+                                    {% endif %}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>

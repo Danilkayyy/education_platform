@@ -1,0 +1,20 @@
+[Unit]
+Description=Clean stale digital textbook AI jobs
+After=network.target postgresql.service redis-server.service
+Requires=postgresql.service redis-server.service
+
+[Service]
+Type=oneshot
+User=obuhov
+Group=www-data
+WorkingDirectory=/home/obuhov/backend
+EnvironmentFile=/etc/digital-textbook.env
+EnvironmentFile=/etc/digital-textbook-db.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/obuhov/backend/venv/bin/python manage.py cleanup_ai_jobs --retention-days=7 --stale-minutes=15 --queued-timeout-hours=6 --batch-size=500
+UMask=0007
+ProtectSystem=strict
+ReadWritePaths=/home/obuhov/backend/private-cache
+PrivateTmp=true
+NoNewPrivileges=true
+TimeoutStartSec=5m

@@ -1,0 +1,143 @@
+import asyncio
+import logging
+import threading
+
+from celery import shared_task
+from celery.signals import heartbeat_sent, worker_ready, worker_shutting_down
+from django.core.cache import cache
+from django.utils import timezone
+
+from .ai_queue import release_ai_slot
+from .models import AIJob, Equipment
+from .pdf_security import get_cached_page_path, get_pdf_page_count
+
+logger = logging.getLogger(__name__)
+_service = None
+_service_lock = threading.Lock()
+
+
+def get_ai_chat_service():
+    global _service
+    if _service is None:
+        with _service_lock:
+            if _service is None:
+                from .ai_chat import AIChatService
+
+                _service = AIChatService()
+    return _service
+
+
+@worker_ready.connect
+def initialize_ai_worker(sender=None, **kwargs):
+    """Load the embedding model once in the dedicated worker, never in web workers."""
+    try:
+        service = get_ai_chat_service()
+        status = service.get_status()
+        ready = bool(status.get('chroma_loaded'))
+        cache.set('ai_worker_model_status_v1', {
+            'ready': ready,
+            'vectors': status.get('vectors_count', 0),
+        }, timeout=None)
+        cache.set('ai_worker_heartbeat_v1', True, timeout=30)
+        if not ready:
+            logger.error('AI worker started without a loaded textbook knowledge base')
+    except Exception as exc:
+        cache.set('ai_worker_model_status_v1', {'ready': False, 'vectors': 0}, timeout=None)
+        logger.exception('AI worker initialization failed (%s)', type(exc).__name__)
+
+
+@heartbeat_sent.connect
+def refresh_ai_worker_heartbeat(sender=None, **kwargs):
+    try:
+        cache.set('ai_worker_heartbeat_v1', True, timeout=30)
+    except Exception as exc:
+        logger.debug('AI worker heartbeat cache update failed (%s)', type(exc).__name__)
+
+
+@worker_shutting_down.connect
+def mark_ai_worker_stopping(sender=None, **kwargs):
+    cache.delete('ai_worker_model_status_v1')
+    cache.delete('ai_worker_heartbeat_v1')
+
+
+@shared_task(bind=True, name='core.run_ai_job')
+def run_ai_job(self, job_id: str):
+    try:
+        job = AIJob.objects.get(pk=job_id)
+    except AIJob.DoesNotExist:
+        release_ai_slot(job_id)
+        return
+
+    claimed = AIJob.objects.filter(pk=job_id, status=AIJob.Status.QUEUED).update(
+        status=AIJob.Status.RUNNING
+    )
+    if not claimed:
+        job.refresh_from_db()
+        delivery_info = getattr(self.request, 'delivery_info', None) or {}
+        if job.status == AIJob.Status.RUNNING and delivery_info.get('redelivered'):
+            # A worker lost after claiming the job. A concurrently duplicated
+            # delivery must not overwrite a request that is still running.
+            updated = AIJob.objects.filter(
+                pk=job_id,
+                status=AIJob.Status.RUNNING,
+            ).update(
+                status=AIJob.Status.FAILED,
+                question='',
+                answer='Обработка прервалась. Отправьте вопрос ещё раз.',
+                updated_at=timezone.now(),
+            )
+            if updated:
+                release_ai_slot(job_id)
+        elif job.status in {AIJob.Status.SUCCEEDED, AIJob.Status.FAILED}:
+            release_ai_slot(job_id)
+        return
+
+    job.refresh_from_db()
+    question = job.question
+    try:
+        service = get_ai_chat_service()
+        answer = asyncio.run(service.ask(str(job.user_id), question))
+        final_status = AIJob.Status.SUCCEEDED
+        final_answer = answer or 'Не удалось получить ответ. Попробуйте позже.'
+    except Exception as exc:
+        logger.exception('AI job failed (%s)', type(exc).__name__)
+        final_status = AIJob.Status.FAILED
+        final_answer = 'Сервис временно недоступен. Попробуйте позже.'
+    finally:
+        try:
+            AIJob.objects.filter(pk=job_id, status=AIJob.Status.RUNNING).update(
+                answer=final_answer,
+                status=final_status,
+                question='',
+                updated_at=timezone.now(),
+            )
+        finally:
+            release_ai_slot(job_id)
+
+
+@shared_task(name='core.prewarm_textbook_cache')
+def prewarm_textbook_cache(max_pages: int = 25):
+    """Warm the first textbook pages and bookmarked pages after a book update."""
+    total_pages = get_pdf_page_count()
+    if total_pages <= 0:
+        return 0
+
+    page_limit = max(1, min(int(max_pages), 100))
+    pages = list(range(1, min(5, total_pages, page_limit) + 1))
+    known_pages = set(pages)
+    bookmarks = Equipment.objects.filter(
+        is_active=True,
+        bookmark_page__gte=1,
+        bookmark_page__lte=total_pages,
+    ).order_by('bookmark_page').values_list('bookmark_page', flat=True)
+    for page_number in bookmarks.iterator():
+        if page_number not in known_pages:
+            pages.append(page_number)
+            known_pages.add(page_number)
+        if len(pages) >= page_limit:
+            break
+
+    for page_number in pages:
+        get_cached_page_path(page_number)
+    logger.info('Warmed %s textbook pages for the active PDF', len(pages))
+    return len(pages)

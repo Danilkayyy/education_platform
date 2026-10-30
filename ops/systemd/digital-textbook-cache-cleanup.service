@@ -1,0 +1,20 @@
+[Unit]
+Description=Clean obsolete private textbook page caches
+
+[Service]
+Type=oneshot
+User=obuhov
+Group=www-data
+WorkingDirectory=/home/obuhov/backend
+EnvironmentFile=/etc/digital-textbook.env
+EnvironmentFile=/etc/digital-textbook-db.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/obuhov/backend/venv/bin/python manage.py cleanup_textbook_cache --max-bytes=5368709120
+UMask=0007
+ProtectSystem=strict
+ReadOnlyPaths=/home/obuhov/backend/media
+ReadWritePaths=/home/obuhov/backend/private-cache/textbook-pages
+PrivateTmp=true
+NoNewPrivileges=true
+TimeoutStartSec=10m
+

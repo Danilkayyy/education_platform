@@ -1,0 +1,8 @@
+{% load static %}
+<!-- Публичная конфигурация интерфейса учебника -->
+    <script>
+        window.PDFJS_WORKER_URL = '{% static 'core/vendor/pdfjs/2.16.105/pdf.worker.min.js' %}';
+        window.INITIAL_PAGE = {{ initial_page }};
+        window.TOTAL_PAGES = {{ total_pages|default:0 }};
+    </script>
+    <div hidden aria-hidden="true">{% csrf_token %}</div>

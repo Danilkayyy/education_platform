@@ -1,0 +1,14 @@
+<div class="container">
+        
+
+        <h1>Каталог оборудования</h1>
+
+        <!-- Поиск -->
+        <div class="search-section">
+            <form method="get" class="search-box">
+                <input type="text" name="q" class="search-input"
+                       placeholder="Поиск по названию, описанию..."
+                       value="{{ request.GET.q|default:'' }}">
+                <button type="submit" class="search-btn">Найти</button>
+            </form>
+        </div>

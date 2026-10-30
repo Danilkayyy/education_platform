@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Цифровая платформа технологического оборудования</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'core/css/styles.css' %}">
+</head>
+<body>
+    <!-- Верхний заголовок -->
+    <div class="platform-header">
+        <div class="platform-header-text">
+            <span>Цифровая платформа</span>
+            <span>технологического оборудования</span>
+        </div>
+        <div class="platform-header-logo">
+            <img src="{% static 'core/img/logo-tstu.svg' %}" alt="ТГТУ">
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Шапка / Навигация -->
+        <div class="nav-bar">
+            <div class="nav-bar__inner">
+                <ul class="nav-bar__links">
+                    <li><a href="{% url 'catalog' %}">Каталог оборудования</a></li>
+                    <li><a href="{% url 'digital_textbook' %}">Цифровой учебник</a></li>
+                    <li><a href="{% url 'catalog' %}?feature=trainer">VR-тренажеры</a></li>
+                    <li><a href="{% url 'catalog' %}?feature=3d">3D-модели</a></li>
+                    <li><a href="{% url 'catalog' %}?feature=vr">Модуль VR</a></li>
+                </ul>
+                <div class="nav-bar__auth">
+    {% if user.is_authenticated %}
+        <span style="color: #FFFFFF; font-weight: 500;">Привет, <strong style="color: #FFFFFF;">{{ user.username }}</strong>!</span>
+        <form method="post" action="{% url 'logout' %}" style="display: inline;">
+            {% csrf_token %}
+            <button type="submit" style="background: white; border: 1px solid #e1e8ed; color: #5a6a7a; font-weight: 500; padding: 6px 16px; border-radius: 6px; cursor: pointer;">Выйти</button>
+        </form>
+    {% else %}
+        <a href="{% url 'login' %}" style="text-decoration: none; background: white; color: #0056b3; border: 1px solid #0056b3; padding: 6px 16px; border-radius: 6px;">Войти</a>
+        <a href="{% url 'register' %}" style="text-decoration: none; background: #0056b3; color: white; padding: 6px 16px; border-radius: 6px;">Регистрация</a>
+    {% endif %}
+</div>
+            </div>
+        </div>
+
+        <!-- Герой-секция - слайдер -->
+        <section class="hero-slider" id="heroSlider">
+            <div class="slider-container">
+                <div class="slide active" style="background-image: url('{% static 'core/img/m-banner-zadvishka.jpg' %}');">
+                    <div class="slide-content">
+                        <h1>Цифровая платформа<br>технологического оборудования</h1>
+                        <p>Интерактивная платформа для изучения, проектирования<br>и эксплуатации технологического оборудования. 3D-модели,<br>VR-тренажеры и цифровые учебники в едином пространстве.</p>
+                    </div>
+                </div>
+                <div class="slide" style="background-image: url('{% static 'core/img/m-banner-avto.jpg' %}');">
+                    <div class="slide-content">
+                        <h1>Цифровая платформа<br>технологического оборудования</h1>
+                        <p>Интерактивная платформа для изучения, проектирования<br>и эксплуатации технологического оборудования. 3D-модели,<br>VR-тренажеры и цифровые учебники в едином пространстве.</p>
+                    </div>
+                </div>
+                <div class="slide" style="background-image: url('{% static 'core/img/m-banner-ustanovka.jpg' %}');">
+                    <div class="slide-content">
+                        <h1>Цифровая платформа<br>технологического оборудования</h1>
+                        <p>Интерактивная платформа для изучения, проектирования<br>и эксплуатации технологического оборудования. 3D-модели,<br>VR-тренажеры и цифровые учебники в едином пространстве.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="slider-dots">
+                <button class="dot active" type="button" data-slide="0" aria-label="Показать слайд 1"></button>
+                <button class="dot" type="button" data-slide="1" aria-label="Показать слайд 2"></button>
+                <button class="dot" type="button" data-slide="2" aria-label="Показать слайд 3"></button>
+            </div>
+        </section>
+
+        <!-- Секция цифрового учебника -->
+        <section class="section" id="textbook">
+            <h2 class="section-title">Цифровой учебник</h2>
+            <div class="textbook-layout">
+                <div class="textbook-left">
+                    <div class="textbook-item">
+                        <div class="textbook-icon">
+                            <img src="{% static 'core/img/icons-sxema.svg' %}" alt="Теоретические материалы">
+                        </div>
+                        <div class="textbook-content">
+                            <h3>Теоретические материалы</h3>
+                            <p>Полный теоретический материал по конструкциям оборудования с актуальными требованиями стандартов.</p>
+                            <a href="{% url 'digital_textbook' %}" class="card-link">Открыть учебник →</a>
+                        </div>
+                    </div>
+                    <div class="textbook-item">
+                        <div class="textbook-icon">
+                            <img src="{% static 'core/img/icons-code.svg' %}" alt="Иллюстрации и схемы">
+                        </div>
+                        <div class="textbook-content">
+                            <h3>Иллюстрации и схемы</h3>
+                            <p>Графические пояснения, чертежи и таблицы в современном исполнении.</p>
+                            <a href="{% url 'digital_textbook' %}" class="card-link">Открыть учебник →</a>
+                        </div>
+                    </div>
+                    <div class="textbook-item">
+                        <div class="textbook-icon">
+                            <img src="{% static 'core/img/icons-kube.svg' %}" alt="Интерактивные ссылки">
+                        </div>
+                        <div class="textbook-content">
+                            <h3>Интерактивные ссылки</h3>
+                            <p>Открыть 3D-модель оборудования, перейти в VR-тренажер.</p>
+                            <a href="{% url 'catalog' %}?feature=3d" class="card-link">Открыть модели →</a>
+                        </div>
+                    </div>
+                </div>
+                <div class="textbook-right">
+                    <img src="{% static 'core/img/illlus-apparat.jpg' %}" alt="Технологическое оборудование">
+                </div>
+            </div>
+        </section>
+
+        <!-- Секция 3D-моделей -->
+        <section class="section" id="models">
+            <h2 class="section-title">3D-модели оборудования</h2>
+            <div class="models-section">
+                <div class="models-grid">
+                    <div class="model-card">
+                        <div class="model-icon">
+                            <img src="{% static 'core/img/icons-dev.svg' %}" alt="Вращение и масштабирование">
+                        </div>
+                        <h3>Вращение и масштабирование</h3>
+                        <p>Рассмотрите оборудование со всех сторон и изучите в мельчайших деталях.</p>
+                        <a href="{% url 'catalog' %}?feature=3d" class="card-link">Открыть модели →</a>
+                    </div>
+                    <div class="model-card">
+                        <div class="model-icon">
+                            <img src="{% static 'core/img/icons-displ.svg' %}" alt="Разборка по узлам">
+                        </div>
+                        <h3>Разборка по узлам</h3>
+                        <p>Интерактивная разборка наглядно показывает устройство оборудования.</p>
+                        <a href="{% url 'catalog' %}?feature=3d" class="card-link">Открыть модели →</a>
+                    </div>
+                    <div class="model-card">
+                        <div class="model-icon">
+                            <img src="{% static 'core/img/icons-displ.svg' %}" alt="Ссылки из теории">
+                        </div>
+                        <h3>Ссылки из теории</h3>
+                        <p>Один клик открывает нужную 3D-модель из учебника.</p>
+                        <a href="{% url 'digital_textbook' %}" class="card-link">Перейти к учебнику →</a>
+                    </div>
+                    <div class="model-card">
+                        <div class="model-icon">
+                            <img src="{% static 'core/img/icons-sxema.svg' %}" alt="Интеграция с VR">
+                        </div>
+                        <h3>Интеграция с VR</h3>
+                        <p>Мгновенный переход из 3D модели в VR-тренажер.</p>
+                        <a href="{% url 'catalog' %}?feature=vr" class="card-link">Открыть VR-модели →</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Поиск -->
+        <section class="search-section" id="ai-search">
+            <div class="search-content">
+                <h2>Напиши, что ищешь — ИИ найдет это в учебнике</h2>
+                <p>Не нужно листать оглавление. Напишите тему, деталь или процесс — и получите точные страницы<br>с объяснениями, схемами и формулами.</p>
+                <form class="search-box" method="get" action="{% url 'digital_textbook' %}">
+                    <div class="search-box-inner">
+                        <input type="text" class="search-input" name="question" maxlength="2000" required placeholder="Введите запрос или опишите деталь...">
+                        <button class="search-button" type="submit" aria-label="Перейти к поиску в учебнике">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="22" y1="22" x2="16.65" y2="16.65"></line>
+                                <circle cx="10" cy="10" r="8"></circle>
+                            </svg>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- Секция оборудования -->
+        <section class="section" id="equipment">
+            <h2 class="section-title">Оборудование</h2>
+            <div class="equip-grid">
+                {% for item in featured_equipment %}
+                <article class="equip-card">
+                    <div class="card-image-wrap">
+                        {% if item.image %}
+                            <img src="{{ item.image.url }}" alt="{{ item.name }}" loading="lazy">
+                        {% else %}
+                            <img src="{% static 'core/img/illlus-apparat.jpg' %}" alt="{{ item.name }}" loading="lazy">
+                        {% endif %}
+                    </div>
+                    <div class="card-body">
+                        <span class="equip-badge equip-badge--primary">{{ item.get_industry_display|default:"Оборудование" }}</span>
+                        <h3>{{ item.name }}</h3>
+                        <p>{{ item.short_description|default:item.description|default:"Описание оборудования доступно в каталоге."|truncatechars:180 }}</p>
+                        <a href="{% url 'equipment_detail' item.id %}" class="card-link">Подробнее →</a>
+                    </div>
+                </article>
+                {% empty %}
+                <div class="equip-card">
+                    <div class="card-body">
+                        <h3>Каталог оборудования</h3>
+                        <p>Добавьте оборудование в каталоге, чтобы оно появилось на главной странице.</p>
+                        <a href="{% url 'catalog' %}" class="card-link">Открыть каталог →</a>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div style="text-align: center; margin-top: 30px;">
+                <a href="{% url 'catalog' %}" class="card-link">Все оборудование →</a>
+            </div>
+        </section>
+
+        <!-- Футер -->
+        <footer class="footer" id="about">
+            <ul class="footer-links">
+                <li><a href="{% url 'digital_textbook' %}">Цифровой учебник</a></li>
+                <li><a href="{% url 'catalog' %}?feature=trainer">VR-тренажеры</a></li>
+                <li><a href="{% url 'catalog' %}?feature=3d">3D-модели</a></li>
+                <li><a href="{% url 'catalog' %}?feature=vr">Модуль VR</a></li>
+                <li><a href="#about">О проекте</a></li>
+            </ul>
+            <p class="footer-copyright">Цифровая платформа для изучения технологического оборудования, учебных материалов и интерактивных моделей.</p>
+            <p class="footer-copyright">Цифровая платформа технологического оборудования</p>
+            <p class="footer-copyright" style="margin-top: 8px;">© 2026 Все права защищены</p>
+        </footer>
+    </div>
+
+    <script>
+        // Слайдер hero
+        document.addEventListener('DOMContentLoaded', function() {
+            const slides = document.querySelectorAll('.slide');
+            const dots = document.querySelectorAll('.dot');
+            let currentSlide = 0;
+            let slideInterval;
+
+            function goToSlide(index) {
+                slides.forEach(s => s.classList.remove('active'));
+                dots.forEach(d => d.classList.remove('active'));
+                slides[index].classList.add('active');
+                dots[index].classList.add('active');
+                currentSlide = index;
+            }
+
+            function nextSlide() {
+                const next = (currentSlide + 1) % slides.length;
+                goToSlide(next);
+            }
+
+            function startSlider() {
+                slideInterval = setInterval(nextSlide, 5000);
+            }
+
+            function stopSlider() {
+                clearInterval(slideInterval);
+            }
+
+            dots.forEach(dot => {
+                dot.addEventListener('click', function() {
+                    stopSlider();
+                    goToSlide(parseInt(this.dataset.slide));
+                    startSlider();
+                });
+            });
+
+            // Свайп для мобильных
+            let touchStartX = 0;
+            let touchEndX = 0;
+            const slider = document.querySelector('.hero-slider');
+            slider.addEventListener('touchstart', function(e) {
+                touchStartX = e.changedTouches[0].screenX;
+                stopSlider();
+            });
+            slider.addEventListener('touchend', function(e) {
+                touchEndX = e.changedTouches[0].screenX;
+                const diff = touchStartX - touchEndX;
+                if (Math.abs(diff) > 50) {
+                    if (diff > 0) {
+                        nextSlide();
+                    } else {
+                        const prev = (currentSlide - 1 + slides.length) % slides.length;
+                        goToSlide(prev);
+                    }
+                }
+                startSlider();
+            });
+
+            startSlider();
+        });
+    </script>
+</body>
+</html>

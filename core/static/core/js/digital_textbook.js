@@ -1,0 +1,457 @@
+// digital_textbook.js — постраничный просмотр для авторизованной сессии
+
+(function () {
+    const pdfPageUrl = '/api/pdf/page/';
+    let currentPage = parseInt(window.INITIAL_PAGE, 10) || 1;
+    let totalPages = parseInt(window.TOTAL_PAGES, 10) || 0;
+    let zoom = 1.0;
+    let renderQueue = Promise.resolve();
+    let pendingRenderPage = null;
+    const pageCache = new Map();
+    const MAX_CACHED_PAGES = 8;
+
+    let canvas = null;
+    let ctx = null;
+    let chatMessages = null;
+    let questionInput = null;
+    let sendButton = null;
+    let aiStatus = null;
+    let aiStatusText = null;
+    let pageInfoOverlay = null;
+    let pdfViewer = null;
+    let pageInput = null;
+    let pdfErrorBanner = null;
+
+    function showPdfError(message) {
+        if (!pdfErrorBanner) return;
+        pdfErrorBanner.textContent = message;
+        pdfErrorBanner.style.display = 'block';
+    }
+
+    function hidePdfError() {
+        if (pdfErrorBanner) {
+            pdfErrorBanner.style.display = 'none';
+        }
+    }
+
+    function getCsrfToken() {
+        const tokenInput = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        return tokenInput ? tokenInput.value : '';
+    }
+
+    function getCurrentTime() {
+        const now = new Date();
+        return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    async function fetchPdfPage(pageNum) {
+        const params = new URLSearchParams({ page: String(pageNum) });
+        const response = await fetch(`${pdfPageUrl}?${params}`, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        if (!response.ok) {
+            throw new Error(`page_request_failed_${response.status}`);
+        }
+        return new Uint8Array(await response.arrayBuffer());
+    }
+
+    async function loadPageData(pageNum) {
+        const cacheKey = String(pageNum);
+        if (pageCache.has(cacheKey)) {
+            const cachedPage = pageCache.get(cacheKey);
+            pageCache.delete(cacheKey);
+            pageCache.set(cacheKey, cachedPage);
+            return cachedPage;
+        }
+
+        const pdfData = await fetchPdfPage(pageNum);
+
+        pageCache.set(cacheKey, pdfData);
+        while (pageCache.size > MAX_CACHED_PAGES) {
+            pageCache.delete(pageCache.keys().next().value);
+        }
+        return pdfData;
+    }
+
+    function normalizePageNum(pageNum) {
+        const page = parseInt(pageNum, 10);
+        if (isNaN(page) || page < 1) return 1;
+        if (totalPages > 0 && page > totalPages) return totalPages;
+        return page;
+    }
+
+    function updatePageInfo() {
+        const currentPageEl = document.getElementById('currentPage');
+        const totalPagesEl = document.getElementById('totalPages');
+        const pageZoomEl = document.getElementById('pageZoom');
+        const percent = Math.round(zoom * 100);
+
+        if (currentPageEl) {
+            currentPageEl.textContent = String(currentPage);
+        }
+        if (totalPagesEl) {
+            totalPagesEl.textContent = String(totalPages);
+        }
+        if (pageZoomEl) {
+            pageZoomEl.textContent = `(${percent}%)`;
+        }
+        if (pageInput) {
+            pageInput.value = currentPage;
+            pageInput.max = totalPages;
+        }
+
+        const overlayPage = document.getElementById('overlayPage');
+        if (overlayPage) {
+            overlayPage.textContent = String(currentPage);
+        }
+        if (pageInfoOverlay) {
+            pageInfoOverlay.textContent = `Страница ${currentPage} • ${percent}%`;
+        }
+    }
+
+    function getPdfJs() {
+        const pdfjs = window.pdfjsLib;
+        if (!pdfjs || typeof pdfjs.getDocument !== 'function') {
+            throw new Error('pdfjs_not_loaded');
+        }
+        if (pdfjs.GlobalWorkerOptions && window.PDFJS_WORKER_URL) {
+            pdfjs.GlobalWorkerOptions.workerSrc = window.PDFJS_WORKER_URL;
+        }
+        return pdfjs;
+    }
+
+    function isBenignRenderError(error) {
+        if (!error) return true;
+        const name = String(error.name || '').toLowerCase();
+        const message = String(error.message || '').toLowerCase();
+        return (
+            name.includes('cancel') ||
+            message.includes('cancel') ||
+            name === 'aborterror' ||
+            message.includes('aborted')
+        );
+    }
+
+    async function renderPageCore(pageNum) {
+        pageNum = normalizePageNum(pageNum);
+        if (totalPages <= 0) {
+            throw new Error('pdf_not_found');
+        }
+
+        const pdfData = await loadPageData(pageNum);
+        const pdf = await getPdfJs().getDocument({ data: pdfData.slice() }).promise;
+        const page = await pdf.getPage(1);
+
+        const containerWidth = Math.max(pdfViewer.clientWidth - 40, 100);
+        const baseViewport = page.getViewport({ scale: 1.0 });
+        const baseScale = containerWidth / baseViewport.width;
+        const qualityFactor = 3.0;
+        const finalScale = baseScale * zoom * qualityFactor;
+        const viewport = page.getViewport({ scale: finalScale });
+
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        canvas.style.width = `${viewport.width / qualityFactor}px`;
+        canvas.style.height = `${viewport.height / qualityFactor}px`;
+
+        const renderTask = page.render({
+            canvasContext: ctx,
+            viewport: viewport,
+            renderInteractiveForms: false,
+        });
+
+        await renderTask.promise;
+
+        pdfViewer.scrollLeft = Math.max(0, (canvas.width / qualityFactor - containerWidth) / 2);
+        pdfViewer.scrollTop = 0;
+
+        currentPage = pageNum;
+        updatePageInfo();
+        hidePdfError();
+    }
+
+    function renderPage(pageNum) {
+        pageNum = normalizePageNum(pageNum);
+        currentPage = pageNum;
+        updatePageInfo();
+        pendingRenderPage = pageNum;
+
+        renderQueue = renderQueue
+            .then(async () => {
+                while (pendingRenderPage !== null) {
+                    const targetPage = pendingRenderPage;
+                    pendingRenderPage = null;
+                    await renderPageCore(targetPage);
+                }
+            })
+            .catch((error) => {
+                if (isBenignRenderError(error)) {
+                    return;
+                }
+                console.error('Ошибка загрузки страницы:', error);
+                showPdfError('Не удалось загрузить страницу. Попробуйте ещё раз или обновите страницу.');
+            });
+
+        return renderQueue;
+    }
+
+    function previousPage() {
+        const page = parseInt(currentPage, 10);
+        if (page > 1) {
+            renderPage(page - 1);
+        }
+    }
+
+    function nextPage() {
+        const page = parseInt(currentPage, 10);
+        if (totalPages > 0 && page < totalPages) {
+            renderPage(page + 1);
+        }
+    }
+
+    function zoomIn() {
+        zoom = Math.min(3.0, zoom + 0.1);
+        renderPage(currentPage);
+    }
+
+    function zoomOut() {
+        zoom = Math.max(0.5, zoom - 0.1);
+        renderPage(currentPage);
+    }
+
+    function goToPage(pageNum) {
+        if (totalPages <= 0) return false;
+        renderPage(normalizePageNum(pageNum));
+        return true;
+    }
+
+    function jumpToPage() {
+        if (!pageInput) return;
+        const pageNum = parseInt(pageInput.value, 10);
+        if (isNaN(pageNum) || pageNum < 1 || pageNum > totalPages) {
+            showPdfError(`Введите номер страницы от 1 до ${totalPages}`);
+            return;
+        }
+        goToPage(pageNum);
+    }
+
+    async function checkAIStatus() {
+        try {
+            const response = await fetch('/ai/status/');
+            if (!response.ok) throw new Error('status_error');
+            const data = await response.json();
+            aiStatus.style.background = data.status === 'ok' ? '#4caf50' : '#f44336';
+            aiStatusText.textContent = data.status === 'ok'
+                ? `AI онлайн (${data.vectors || 0} фрагментов)`
+                : 'AI офлайн';
+        } catch (error) {
+            aiStatus.style.background = '#f44336';
+            aiStatusText.textContent = 'AI офлайн';
+        }
+    }
+
+    function scheduleAIStatusCheck(delay) {
+        window.setTimeout(async function () {
+            await checkAIStatus();
+            scheduleAIStatusCheck(300000 + Math.random() * 60000);
+        }, delay);
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    function linkifyAnswer(text) {
+        let formatted = escapeHtml(text).replace(/\n/g, '<br>');
+        const pagePattern = /(?:\(?\s*(?:стр\.?\s*|страниц[ауы]?\s*|page\s+|pg\.?\s+)(\d+)(?:[–-]\d+)?\s*\)?)/gi;
+        formatted = formatted.replace(pagePattern, (match, pageNum) => {
+            const page = parseInt(pageNum, 10);
+            if (!isNaN(page) && page >= 1 && page <= totalPages) {
+                return `<a href="#" class="page-link" data-page="${page}">${match}</a>`;
+            }
+            return match;
+        });
+        return formatted;
+    }
+
+    function addMessage(text, isUser = false) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message ${isUser ? 'user' : 'ai'}`;
+        const contentHtml = isUser ? escapeHtml(text).replace(/\n/g, '<br>') : linkifyAnswer(text);
+        messageDiv.innerHTML = `
+            <div class="message-avatar">${isUser ? '👤' : 'AI'}</div>
+            <div class="message-content">
+                ${contentHtml}
+                <div class="message-time">${getCurrentTime()}</div>
+            </div>
+        `;
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function showTypingIndicator() {
+        const indicator = document.createElement('div');
+        indicator.className = 'message ai';
+        indicator.id = 'typingIndicator';
+        indicator.innerHTML = `
+            <div class="message-avatar">AI</div>
+            <div class="typing-indicator"><span></span><span></span><span></span></div>
+        `;
+        chatMessages.appendChild(indicator);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function removeTypingIndicator() {
+        const indicator = document.getElementById('typingIndicator');
+        if (indicator) indicator.remove();
+    }
+
+    function sleep(ms) {
+        return new Promise(resolve => window.setTimeout(resolve, ms));
+    }
+
+    async function waitForAIJob(jobId) {
+        for (let attempt = 0; attempt < 160; attempt += 1) {
+            await sleep(1500);
+            const response = await fetch(`/ai/jobs/${encodeURIComponent(jobId)}/`, {
+                headers: { 'Accept': 'application/json' },
+                cache: 'no-store',
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Не удалось проверить статус запроса');
+            if (data.status === 'succeeded' || data.status === 'failed') {
+                return data.answer || 'Не удалось получить ответ. Попробуйте позже.';
+            }
+        }
+        throw new Error('AI обрабатывает запрос дольше обычного. Проверьте ответ чуть позже.');
+    }
+
+    async function sendQuestion() {
+        const question = questionInput.value.trim();
+        if (!question) return;
+
+        addMessage(question, true);
+        questionInput.value = '';
+        sendButton.disabled = true;
+        showTypingIndicator();
+
+        try {
+            const response = await fetch('/ai/ask/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCsrfToken(),
+                },
+                body: JSON.stringify({ question }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Не удалось отправить вопрос');
+            const answer = data.job_id
+                ? await waitForAIJob(data.job_id)
+                : (data.answer || data.error || 'Извините, не удалось получить ответ');
+            removeTypingIndicator();
+            addMessage(answer);
+
+            const pagePatterns = [
+                /стр\.?\s*(\d+)/i,
+                /страниц[ау]\s*(\d+)/i,
+                /страница\s*(\d+)/i,
+                /page\s*(\d+)/i,
+                /pg\.?\s*(\d+)/i,
+                /с\.\s*(\d+)/i,
+            ];
+            for (const pattern of pagePatterns) {
+                const match = answer.match(pattern);
+                if (match) {
+                    const targetPage = parseInt(match[1], 10);
+                    if (targetPage >= 1 && targetPage <= totalPages) {
+                        setTimeout(() => goToPage(targetPage), 500);
+                        break;
+                    }
+                }
+            }
+        } catch (error) {
+            removeTypingIndicator();
+            addMessage(error.message || 'Ошибка связи с AI. Попробуйте позже.');
+        }
+
+        sendButton.disabled = false;
+    }
+
+    window.previousPage = previousPage;
+    window.nextPage = nextPage;
+    window.zoomIn = zoomIn;
+    window.zoomOut = zoomOut;
+    window.jumpToPage = jumpToPage;
+    window.goToPage = goToPage;
+
+    document.addEventListener('DOMContentLoaded', function () {
+        canvas = document.getElementById('pdf-canvas');
+        ctx = canvas.getContext('2d');
+        chatMessages = document.getElementById('chatMessages');
+        questionInput = document.getElementById('questionInput');
+        sendButton = document.getElementById('sendButton');
+        aiStatus = document.getElementById('aiStatus');
+        aiStatusText = document.getElementById('aiStatusText');
+        pageInfoOverlay = document.getElementById('pageInfoOverlay');
+        pdfViewer = document.querySelector('.pdf-viewer');
+        pageInput = document.getElementById('pageInput');
+        pdfErrorBanner = document.getElementById('pdfErrorBanner');
+
+        const startTime = document.getElementById('startTime');
+        if (startTime) startTime.textContent = getCurrentTime();
+
+        scheduleAIStatusCheck(0);
+
+        if (pdfViewer) {
+            pdfViewer.addEventListener('wheel', function (e) {
+                if (e.ctrlKey) {
+                    e.preventDefault();
+                    zoom = Math.max(0.5, Math.min(3.0, zoom + (e.deltaY > 0 ? -0.1 : 0.1)));
+                    renderPage(currentPage);
+                }
+            });
+        }
+
+        if (sendButton) sendButton.addEventListener('click', sendQuestion);
+        if (questionInput) questionInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') sendQuestion();
+        });
+
+        chatMessages.addEventListener('click', function (e) {
+            if (e.target.classList.contains('page-link')) {
+                e.preventDefault();
+                const page = parseInt(e.target.dataset.page, 10);
+                if (page) goToPage(page);
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            const tag = document.activeElement && document.activeElement.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA') {
+                return;
+            }
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                previousPage();
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                nextPage();
+            }
+        });
+
+        (async function initViewer() {
+            try {
+                currentPage = normalizePageNum(currentPage);
+                updatePageInfo();
+                await renderPage(currentPage);
+            } catch (error) {
+                console.error('Ошибка инициализации учебника:', error);
+                showPdfError('Не удалось открыть учебник. Обновите страницу.');
+            }
+        })();
+    });
+})();

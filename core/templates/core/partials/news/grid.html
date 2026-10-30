@@ -1,0 +1,38 @@
+<!-- Сетка новостей -->
+        <div class="news-grid">
+            {% for news in page_obj %}
+            <div class="news-card">
+                <div class="news-image">
+                    {% if news.image %}
+                        <img src="{{ news.image.url }}" alt="{{ news.title }}">
+                    {% else %}
+                        <div class="image-placeholder">
+                            Нет изображения
+                        </div>
+                    {% endif %}
+
+                    <div class="news-date">
+                        <span class="day">{{ news.created_at|date:"d" }}</span>
+                        <span class="month">{{ news.created_at|date:"M" }}</span>
+                    </div>
+                </div>
+
+                <div class="news-content">
+                    <h2 class="news-title">{{ news.title }}</h2>
+                    <p class="news-excerpt">{{ news.content|striptags|truncatechars:150 }}</p>
+
+                    <!-- Кнопка читать далее -->
+                    <a href="{% url 'news_detail' news.id %}" class="read-more">
+                        <span>Читать далее</span>
+                        <i>→</i>
+                    </a>
+                </div>
+            </div>
+            {% empty %}
+            <div class="empty-state">
+                <h3>Новостей пока нет</h3>
+                <p>Следите за обновлениями — скоро здесь появятся новые материалы</p>
+                <a href="{% url 'home' %}" class="empty-state-btn">На главную</a>
+            </div>
+            {% endfor %}
+        </div>

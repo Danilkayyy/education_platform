@@ -1,0 +1,538 @@
+import logging
+import os
+import re
+import threading
+import time
+import uuid
+import asyncio
+import weakref
+from datetime import datetime
+from typing import Dict, List, Optional
+
+import fitz
+import httpx
+from django.conf import settings
+from langchain_chroma import Chroma
+from langchain_core.messages import AIMessage, HumanMessage
+from langchain_huggingface import HuggingFaceEmbeddings
+
+from .textbook_embeddings import DEFAULT_EMBEDDING_MODEL, _clean_text
+
+logger = logging.getLogger(__name__)
+
+AUTH_KEY = os.environ.get("GIGACHAT_AUTH_KEY", "").strip()
+GIGACHAT_CA_BUNDLE = os.environ.get("GIGACHAT_CA_BUNDLE", "").strip()
+TOKEN_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+BASE_URL = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
+SCOPE = "GIGACHAT_API_B2B"
+
+_token_cache = {"token": None, "expires_at": 0}
+
+
+class AIChatService:
+    def __init__(self):
+        self.chroma_dir = os.path.join(settings.BASE_DIR, "core", "chroma_db")
+        self.pdf_path = os.path.join(settings.MEDIA_ROOT, "textbook", "base.pdf")
+        self.user_histories: Dict[str, List] = {}
+        self.db = None
+        self.retriever = None
+        self.toc_entries: List[Dict] = []
+        self._token_locks = weakref.WeakKeyDictionary()
+        self._status_cache = None
+        self._status_cache_expires_at = 0.0
+        self._status_cache_lock = threading.Lock()
+        self._load_chroma()
+        self._load_toc()
+
+    async def _get_lock(self):
+        """Create a token lock per event loop used by the synchronous WSGI view."""
+        loop = asyncio.get_running_loop()
+        lock = self._token_locks.get(loop)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._token_locks[loop] = lock
+        return lock
+
+    def _load_chroma(self) -> None:
+        try:
+            if not os.path.exists(self.chroma_dir):
+                logger.warning("Chroma directory not found: %s", self.chroma_dir)
+                return
+
+            embedding = HuggingFaceEmbeddings(
+                model_name=DEFAULT_EMBEDDING_MODEL,
+                model_kwargs={"device": "cpu"},
+                encode_kwargs={"normalize_embeddings": True},
+            )
+
+            self.db = Chroma(
+                persist_directory=self.chroma_dir,
+                embedding_function=embedding,
+                collection_name="textbook",
+            )
+            self.retriever = self.db.as_retriever(search_kwargs={"k": 10})
+            logger.info("Chroma loaded, vectors: %s", self.db._collection.count())
+        except Exception as exc:
+            logger.error("Error loading Chroma: %s", exc)
+
+    def _load_toc(self) -> None:
+        self.toc_entries = []
+        if not os.path.exists(self.pdf_path):
+            return
+
+        try:
+            pdf = fitz.open(self.pdf_path)
+            raw_toc = pdf.get_toc(simple=False)
+            pdf.close()
+        except Exception as exc:
+            logger.error("Error loading PDF TOC: %s", exc)
+            return
+
+        for item in raw_toc:
+            if len(item) < 3:
+                continue
+            level = item[0]
+            title = self._normalize_toc_title(item[1] or "")
+            page = item[2]
+            if page is None or page < 1:
+                continue
+            self.toc_entries.append(
+                {
+                    "level": level,
+                    "title": title,
+                    "page": page,
+                    "chapter_number": self._extract_number_from_title(title, expected_depth=0),
+                    "section_number": self._extract_number_from_title(title, expected_depth=1),
+                }
+            )
+
+    def reload_chroma(self) -> None:
+        self.db = None
+        self.retriever = None
+        self._load_chroma()
+        self._load_toc()
+        with self._status_cache_lock:
+            self._status_cache = None
+            self._status_cache_expires_at = 0.0
+
+    def _normalize_toc_title(self, title: str) -> str:
+        title = title.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+        title = re.sub(r"\s+", " ", title).strip()
+        return _clean_text(title)
+
+    def _extract_number_from_title(self, title: str, expected_depth: int) -> Optional[str]:
+        match = re.match(r"^\s*(\d+(?:\.\d+)*)", title)
+        if not match:
+            if expected_depth == 0:
+                chapter = re.search(r"гл\w*\s+(\d+)", title.lower())
+                if chapter:
+                    return chapter.group(1)
+            return None
+
+        number = match.group(1)
+        if number.count(".") == expected_depth:
+            return number
+        if expected_depth == 0 and "." in number:
+            return number.split(".")[0]
+        return None
+
+    def _extract_metadata_from_chunk(self, text: str, source_metadata: Optional[Dict] = None) -> Dict:
+        metadata = {
+            "page": None,
+            "chapter": None,
+            "section": None,
+            "subsection": None,
+            "title": None,
+        }
+        if source_metadata:
+            metadata.update(
+                {
+                    "page": source_metadata.get("page"),
+                    "chapter": source_metadata.get("chapter"),
+                    "section": source_metadata.get("section"),
+                    "subsection": source_metadata.get("subsection"),
+                    "title": source_metadata.get("title"),
+                }
+            )
+
+        if metadata["page"] is None:
+            page_match = re.search(r"\[СТР:(\d+)\]", text)
+            if page_match:
+                metadata["page"] = int(page_match.group(1))
+
+        if metadata["chapter"] is None:
+            chapter_match = re.search(r"\[ГЛ:(\d+(?:\.\d+)?)\]", text)
+            if chapter_match:
+                metadata["chapter"] = chapter_match.group(1)
+
+        if metadata["section"] is None:
+            section_match = re.search(r"\[РЗД:(\d+\.\d+)\]", text)
+            if section_match:
+                metadata["section"] = section_match.group(1)
+
+        if metadata["subsection"] is None:
+            subsection_match = re.search(r"\[ПДР:(\d+\.\d+\.\d+)\]", text)
+            if subsection_match:
+                metadata["subsection"] = subsection_match.group(1)
+
+        if metadata["title"] is None:
+            title_match = re.search(r"\[([А-ЯЁ][^\]]{3,80})\]", text)
+            if title_match and not title_match.group(1).startswith(("СТР", "ГЛ", "РЗД", "ПДР")):
+                metadata["title"] = title_match.group(1)
+
+        return metadata
+
+    def _is_readable_title(self, title: Optional[str]) -> bool:
+        if not title:
+            return False
+        if "пїЅ" in title:
+            return False
+        return bool(re.search(r"[A-Za-zА-Яа-я]", title)) and len(title.strip()) >= 4
+
+    def _build_citation(self, result: Dict) -> str:
+        parts = []
+        if result["chapter"]:
+            parts.append(f"глава {result['chapter']}")
+        if result["section"]:
+            parts.append(f"раздел {result['section']}")
+        if result["page"]:
+            parts.append(f"стр. {result['page']}")
+        return ", ".join(parts)
+
+    def _query_variants(self, query: str) -> List[str]:
+        query = query.strip()
+        variants = [query]
+
+        simplified = query.lower()
+        simplified = re.sub(r"[?!.:,;]+", " ", simplified)
+        simplified = re.sub(
+            r"\b(что такое|что значит|расскажи про|объясни|покажи|открой|сколько|в учебнике|пожалуйста)\b",
+            " ",
+            simplified,
+        )
+        simplified = re.sub(r"\s+", " ", simplified).strip()
+        if simplified and simplified not in variants:
+            variants.append(simplified)
+
+        alias_map = {
+            "адсорбер": ["адсорбер", "адсорбция", "адсорберы", "абсорбер", "абсорбция", "адсорб"],
+            "абсорбер": ["абсорбер", "абсорбция", "адсорбер", "адсорбция"],
+            "первая глава": ["глава 1", "1.1", "первая глава"],
+        }
+
+        for key, alias_variants in alias_map.items():
+            if key in simplified:
+                for variant in alias_variants:
+                    if variant not in variants:
+                        variants.append(variant)
+
+        return variants
+
+    def _search(self, query: str, k: int = 10) -> List[Dict]:
+        if not self.db:
+            return []
+
+        collected = []
+        seen = set()
+        try:
+            for variant in self._query_variants(query):
+                docs = self.db.similarity_search(variant, k=k)
+                for doc in docs:
+                    metadata = self._extract_metadata_from_chunk(doc.page_content, doc.metadata)
+                    key = (
+                        metadata["page"],
+                        metadata["chapter"],
+                        metadata["section"],
+                        doc.metadata.get("chunk_index"),
+                    )
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    collected.append(
+                        {
+                            "text": doc.page_content.strip(),
+                            "page": metadata["page"],
+                            "chapter": metadata["chapter"],
+                            "section": metadata["section"],
+                            "subsection": metadata["subsection"],
+                            "title": metadata["title"],
+                        }
+                    )
+                    if len(collected) >= k:
+                        return collected
+
+            return collected
+        except Exception as exc:
+            logger.error("Search error: %s", exc)
+            return []
+
+    def _format_search_results(self, results: List[Dict], max_results: int = 5) -> str:
+        if not results:
+            return "Информация не найдена."
+
+        formatted = []
+        for index, result in enumerate(results[:max_results], start=1):
+            parts = []
+            citation = self._build_citation(result)
+            if citation:
+                parts.append(citation)
+            if self._is_readable_title(result["title"]):
+                parts.append(result["title"])
+
+            header = f"[{index}] {' | '.join(parts)}" if parts else f"[{index}] фрагмент учебника"
+            formatted.append(f"{header}\n{result['text'][:1000]}")
+
+        return "\n\n---\n\n".join(formatted)
+
+    def _fallback_answer_from_results(self, results: List[Dict]) -> str:
+        citations = []
+        for result in results[:3]:
+            citation = self._build_citation(result)
+            if citation and citation not in citations:
+                citations.append(citation)
+
+        if not citations:
+            return "Найдены близкие фрагменты в учебнике, но автоматическое извлечение ответа не удалось."
+
+        joined = "; ".join(citations)
+        return (
+            "Найдены близкие фрагменты в учебнике, но точное определение автоматически извлечь не удалось. "
+            f"Посмотрите: {joined}."
+        )
+
+    def _chapter_entries(self) -> List[Dict]:
+        chapters = []
+        seen = set()
+        for entry in self.toc_entries:
+            chapter_number = entry.get("chapter_number")
+            if not chapter_number or chapter_number in seen:
+                continue
+            if entry["level"] > 2 and not entry["title"].lower().startswith("гл"):
+                continue
+            seen.add(chapter_number)
+            chapters.append(entry)
+        return chapters
+
+    def _handle_navigation_query(self, question: str) -> Optional[str]:
+        q = question.lower().strip()
+        chapters = self._chapter_entries()
+
+        if not chapters:
+            return None
+
+        if re.search(r"сколько\s+глав", q):
+            return f"В учебнике {len(chapters)} глав."
+
+        if re.search(r"(открой|покажи).*(первую|1[ -]ю|1-ю).*(глав)", q):
+            first = chapters[0]
+            return f"Первая глава начинается на стр. {first['page']}: {first['title']}."
+
+        chapter_match = re.search(r"глав[ауые]?\s+(\d+)", q)
+        if chapter_match:
+            chapter_number = chapter_match.group(1)
+            for entry in chapters:
+                if entry["chapter_number"] == chapter_number:
+                    return f"Глава {chapter_number} начинается на стр. {entry['page']}: {entry['title']}."
+
+        section_match = re.search(r"(\d+\.\d+(?:\.\d+)?)", q)
+        if section_match:
+            target = section_match.group(1)
+            for entry in self.toc_entries:
+                if entry.get("section_number") == target:
+                    return f"Раздел {target} начинается на стр. {entry['page']}: {entry['title']}."
+
+        return None
+
+    def _make_prompt(self, question: str, context: str, history: List) -> str:
+        hist_lines = []
+        for msg in history[-6:]:
+            if isinstance(msg, HumanMessage):
+                hist_lines.append(f"Пользователь: {msg.content}")
+            elif isinstance(msg, AIMessage):
+                hist_lines.append(f"Ассистент: {msg.content[:150]}")
+
+        hist_text = "\n".join(hist_lines)
+        history_block = f"ИСТОРИЯ ДИАЛОГА:\n{hist_text}\n\n" if hist_text else ""
+
+        return f"""Ты — помощник по учебнику "Оборудование нефтегазопереработки, химических и нефтехимических производств".
+
+ПРАВИЛА:
+1. Отвечай только на основе предоставленного контекста.
+2. После каждого ключевого утверждения указывай источник в формате: (глава X, раздел Y, стр. Z). Если раздела нет, укажи только доступные данные.
+3. Если информации недостаточно, скажи: "Информация не найдена в учебнике".
+4. Не выдумывай факты и не используй внешние знания.
+5. Отвечай кратко, ясно и на русском языке.
+
+{history_block}КОНТЕКСТ ИЗ УЧЕБНИКА:
+{context}
+
+ВОПРОС: {question}
+
+ОТВЕТ:"""
+
+    async def _get_gigachat_token(self, retry_count: int = 0) -> str:
+        """Получение токена с блокировкой и повторными попытками при 429 ошибке"""
+        global _token_cache
+
+        # Получаем блокировку (создаем если нужно)
+        lock = await self._get_lock()
+
+        async with lock:
+            if not AUTH_KEY:
+                raise RuntimeError("GigaChat credentials are not configured")
+
+            # Проверяем кеш
+            if _token_cache["token"] and time.time() < _token_cache["expires_at"]:
+                return _token_cache["token"]
+
+            headers = {
+                "Authorization": f"Basic {AUTH_KEY}",
+                "RqUID": str(uuid.uuid4()),
+                "Content-Type": "application/x-www-form-urlencoded",
+            }
+            data = {"scope": SCOPE}
+
+            try:
+                async with httpx.AsyncClient(verify=GIGACHAT_CA_BUNDLE or True, timeout=10) as client:
+                    response = await client.post(TOKEN_URL, headers=headers, data=data)
+
+                # Если 429 Too Many Requests - ждем и повторяем
+                if response.status_code == 429 and retry_count < 3:
+                    wait_time = 0.5 * (retry_count + 1)
+                    logger.warning(f"Rate limit (429) при получении токена, повтор через {wait_time} сек")
+                    await asyncio.sleep(wait_time)
+                    return await self._get_gigachat_token(retry_count + 1)
+
+                response.raise_for_status()
+                payload = response.json()
+                token = payload.get("access_token")
+                expires_in = payload.get("expires_in", 3600)
+                _token_cache = {"token": token, "expires_at": time.time() + expires_in - 60}
+                logger.info("Токен GigaChat успешно получен")
+                return token
+
+            except httpx.HTTPStatusError as e:
+                logger.error(f"HTTP ошибка при получении токена: {e.response.status_code}")
+                raise
+            except Exception as exc:
+                logger.error("GigaChat token request failed (%s)", type(exc).__name__)
+                raise
+
+    async def _gigachat_request(self, prompt: str, retry: int = 0) -> str:
+        """Отправка запроса к GigaChat с автоматическим обновлением токена при 401"""
+        try:
+            token = await self._get_gigachat_token()
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            }
+            data = {
+                "model": "GigaChat",
+                "temperature": 0.2,
+                "max_tokens": 500,
+                "messages": [{"role": "user", "content": prompt}],
+            }
+
+            async with httpx.AsyncClient(verify=GIGACHAT_CA_BUNDLE or True, timeout=30) as client:
+                response = await client.post(BASE_URL, headers=headers, json=data)
+
+            # Если 401 Unauthorized - пробуем обновить токен и повторить запрос
+            if response.status_code == 401 and retry < 2:
+                logger.warning("Получена ошибка 401, пробуем обновить токен...")
+                global _token_cache
+                _token_cache["token"] = None  # Сбрасываем кэш токена
+                return await self._gigachat_request(prompt, retry + 1)
+
+            if response.status_code != 200:
+                logger.error("GigaChat error %s", response.status_code)
+                return f"Ошибка GigaChat: {response.status_code}"
+
+            result = response.json()
+            return result["choices"][0]["message"]["content"]
+        except Exception as exc:
+            logger.error("GigaChat request failed (%s)", type(exc).__name__)
+            return "Сервис временно недоступен. Попробуйте позже."
+
+    async def ask(self, user_id: str, question: str) -> str:
+        direct_answer = self._handle_navigation_query(question)
+        if direct_answer:
+            return direct_answer
+
+        if not self.db:
+            return "База знаний не загружена. Сначала пересоберите эмбеддинги учебника."
+
+        if user_id not in self.user_histories:
+            self.user_histories[user_id] = []
+        history = self.user_histories[user_id]
+
+        try:
+            search_results = self._search(question, k=10)
+            if not search_results:
+                return "Информация по вашему вопросу не найдена в учебнике."
+
+            context = self._format_search_results(search_results, max_results=7)
+            prompt = self._make_prompt(question, context, history)
+            answer = await self._gigachat_request(prompt)
+
+            if "Информация не найдена в учебнике" in answer and search_results:
+                answer = self._fallback_answer_from_results(search_results)
+
+            history.append(HumanMessage(content=question))
+            history.append(AIMessage(content=answer))
+            if len(history) > 50:
+                self.user_histories[user_id] = history[-50:]
+
+            return answer
+        except Exception as exc:
+            logger.error("AI chat failed (%s)", type(exc).__name__)
+            return "Не удалось обработать вопрос. Попробуйте позже."
+
+    def get_user_history(self, user_id: str) -> list:
+        history = self.user_histories.get(user_id, [])
+        result = []
+        for index in range(0, len(history), 2):
+            if index + 1 < len(history):
+                result.append(
+                    {
+                        "question": history[index].content,
+                        "answer": history[index + 1].content,
+                        "time": datetime.now().isoformat(),
+                    }
+                )
+        return result
+
+    def get_status(self) -> dict:
+        now = time.monotonic()
+        with self._status_cache_lock:
+            if self._status_cache is not None and now < self._status_cache_expires_at:
+                return self._status_cache.copy()
+
+            self._status_cache = {
+                "chroma_loaded": self.db is not None,
+                "chroma_path": self.chroma_dir,
+                "chroma_exists": os.path.exists(self.chroma_dir),
+                "vectors_count": self.db._collection.count() if self.db else 0,
+                "toc_entries": len(self.toc_entries),
+            }
+            self._status_cache_expires_at = now + 30
+            return self._status_cache.copy()
+
+
+class _LazyAIChatService:
+    """Compatibility proxy; importing Django views never initializes the model."""
+
+    def __init__(self):
+        self._instance = None
+        self._lock = threading.Lock()
+
+    def __getattr__(self, name):
+        if self._instance is None:
+            with self._lock:
+                if self._instance is None:
+                    self._instance = AIChatService()
+        return getattr(self._instance, name)
+
+
+ai_chat_service = _LazyAIChatService()
+
+

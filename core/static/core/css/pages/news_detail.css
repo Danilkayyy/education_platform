@@ -1,0 +1,10 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', 'Segoe UI', Arial, sans-serif; background-color: #ffffff;  }
+        .container { max-width: 800px; margin: 0 auto; }
+        .header { background: white; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+        .header a { color: #2749A1; text-decoration: none; margin-right: 20px; }
+        .news-content { background: white; border-radius: 10px; padding: 30px; }
+        h1 { color: #2749A1; margin-bottom: 15px; }
+        .date { color: #777; margin-bottom: 20px; }
+        .text { line-height: 1.6; margin-bottom: 30px; }
+        .back-link { display: inline-block; margin-top: 20px; color: #2749A1; text-decoration: none; font-weight: bold; }

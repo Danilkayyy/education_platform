@@ -1,0 +1,138 @@
+"""Short-lived state helpers for the superuser-only load-test controls."""
+
+from datetime import datetime, timezone
+from contextlib import contextmanager
+import re
+
+from django.core.cache import cache
+
+
+ACTIVE_RUN_KEY = 'monitoring:load-test:active:v1'
+LAST_RUN_KEY = 'monitoring:load-test:last:v1'
+_RUN_PREFIX = 'monitoring:load-test:run:v1:'
+_INPUT_PREFIX = 'monitoring:load-test:input:v1:'
+_STOP_PREFIX = 'monitoring:load-test:stop:v1:'
+_CONTROL_LOCK_KEY = 'monitoring:load-test:control-lock:v1'
+JOURNAL_KEY = 'monitoring:journal:events:v1'
+JOURNAL_LIMIT = 200
+JOURNAL_TTL_SECONDS = 7 * 24 * 60 * 60
+
+_SECRET_ASSIGNMENT = re.compile(
+    r'(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)\b'
+    r'(\s*[:=]\s*)([^\s,;]+)'
+)
+_BEARER_VALUE = re.compile(r'(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*')
+_URL_CREDENTIALS = re.compile(r'(?i)(://[^:/\s]+:)[^@/\s]+(@)')
+
+
+def state_key(run_id):
+    return f'{_RUN_PREFIX}{run_id}'
+
+
+def input_key(run_id):
+    return f'{_INPUT_PREFIX}{run_id}'
+
+
+def stop_key(run_id):
+    return f'{_STOP_PREFIX}{run_id}'
+
+
+def add_journal_event(level, source, message, run_id=None):
+    entry = {
+        'timestamp': datetime.now(timezone.utc).isoformat(),
+        'level': level if level in {'info', 'warning', 'error'} else 'info',
+        'source': str(source)[:80],
+        'message': str(message)[:500],
+        'run_id': str(run_id)[-8:] if run_id else '',
+    }
+    try:
+        entries = cache.get(JOURNAL_KEY, [])
+        if not isinstance(entries, list):
+            entries = []
+        entries.insert(0, entry)
+        cache.set(JOURNAL_KEY, entries[:JOURNAL_LIMIT], timeout=JOURNAL_TTL_SECONDS)
+    except Exception:
+        return False
+    return True
+
+
+def journal_events():
+    try:
+        entries = cache.get(JOURNAL_KEY, [])
+    except Exception:
+        return []
+    return entries[:JOURNAL_LIMIT] if isinstance(entries, list) else []
+
+
+def safe_exception_details(stage, exception):
+    message = str(exception).strip()
+    message = ' '.join(message.split())
+    message = _SECRET_ASSIGNMENT.sub(r'\1\2[скрыто]', message)
+    message = _BEARER_VALUE.sub('Bearer [скрыто]', message)
+    message = _URL_CREDENTIALS.sub(r'\1[скрыто]\2', message)
+    details = f'{stage}: {type(exception).__name__}'
+    if message:
+        details += f' — {message}'
+    return details[:500]
+
+
+@contextmanager
+def _control_lock():
+    lock_factory = getattr(cache, 'lock', None)
+    if not callable(lock_factory):
+        yield
+        return
+    lock = lock_factory(_CONTROL_LOCK_KEY, timeout=5, blocking_timeout=2)
+    if not lock.acquire(blocking=True):
+        raise TimeoutError('Could not acquire load-test control lock')
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def claim_active_run(run_id):
+    with _control_lock():
+        if cache.get(ACTIVE_RUN_KEY):
+            return False
+        cache.set(ACTIVE_RUN_KEY, run_id, timeout=150)
+        return True
+
+
+def release_active_run(run_id):
+    try:
+        with _control_lock():
+            if cache.get(ACTIVE_RUN_KEY) == run_id:
+                cache.delete(ACTIVE_RUN_KEY)
+    except Exception:
+        # The short lock expiry releases the slot if Redis is unavailable.
+        pass
+
+
+def get_load_test_state():
+    active_run_id = cache.get(ACTIVE_RUN_KEY)
+    run_id = active_run_id or cache.get(LAST_RUN_KEY)
+    if not run_id:
+        return None
+
+    state = cache.get(state_key(run_id))
+    if not state:
+        cache.delete(ACTIVE_RUN_KEY)
+        return None
+
+    if state.get('status') in {'queued', 'running', 'stopping'}:
+        try:
+            deadline = datetime.fromisoformat(state['started_at'])
+            if deadline.tzinfo is None:
+                deadline = deadline.replace(tzinfo=timezone.utc)
+            elapsed = (datetime.now(timezone.utc) - deadline).total_seconds()
+        except (KeyError, TypeError, ValueError):
+            elapsed = 0
+        if elapsed > 90 and active_run_id != run_id:
+            state.update({
+                'status': 'interrupted',
+                'active_users': 0,
+                'updated_at': datetime.now(timezone.utc).isoformat(),
+            })
+            cache.set(state_key(run_id), state, timeout=600)
+    return state

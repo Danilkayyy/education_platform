@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход в систему</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+        body {
+            background-color: #f0f2f5;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .login-container {
+            max-width: 400px;
+            width: 100%;
+            padding: 30px;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .visually-hidden {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+        input[type="text"],
+        input[type="password"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #0056b3;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        .remember-me {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            margin: -2px 0 20px;
+            color: #333;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .remember-me input {
+            width: 16px;
+            height: 16px;
+            accent-color: #0056b3;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            background-color: #0056b3;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #004494;
+        }
+        .error {
+            color: red;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        .login-title {
+            color: #0056b3;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 24px;
+        }
+        .register-link {
+            text-align: center;
+            margin-top: 20px;
+        }
+        .register-link a {
+            color: #0056b3;
+            text-decoration: none;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <h2 class="login-title">Вход в систему</h2>
+
+        {% if form.errors %}
+        <div class="error">
+            Неверное имя пользователя или пароль.
+        </div>
+        {% endif %}
+
+        <form method="post" autocomplete="on">
+            {% csrf_token %}
+            <div class="form-group">
+                <label class="visually-hidden" for="id_username">Имя пользователя</label>
+                <input type="text" id="id_username" name="username" placeholder="Имя пользователя" autocomplete="username" required>
+            </div>
+            <div class="form-group">
+                <label class="visually-hidden" for="id_password">Пароль</label>
+                <input type="password" id="id_password" name="password" placeholder="Пароль" autocomplete="current-password" required>
+            </div>
+            <label class="remember-me">
+                <input type="checkbox" name="remember_me" value="1" {% if remember_me_checked %}checked{% endif %}>
+                <span>Запомнить меня</span>
+            </label>
+            <button type="submit">Войти</button>
+        </form>
+    </div>
+</body>
+</html>

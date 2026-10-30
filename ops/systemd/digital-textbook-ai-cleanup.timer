@@ -1,0 +1,11 @@
+[Unit]
+Description=Run digital textbook AI job cleanup hourly
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10m
+Persistent=true
+Unit=digital-textbook-ai-cleanup.service
+
+[Install]
+WantedBy=timers.target

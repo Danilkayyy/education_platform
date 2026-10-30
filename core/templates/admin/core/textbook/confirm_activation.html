@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+  <p>Активировать учебник «{{ textbook.title }}»? Он станет основным для защищённого просмотра.</p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="submit-row">
+      <input type="submit" value="Активировать" class="default">
+      <a href="{% url 'admin:core_textbook_changelist' %}" class="closelink">Отмена</a>
+    </div>
+  </form>
+{% endblock %}

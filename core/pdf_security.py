@@ -1,0 +1,134 @@
+"""Утилиты для защищённой раздачи страниц PDF."""
+
+import hashlib
+import io
+import os
+import tempfile
+from functools import lru_cache
+from pathlib import Path
+from typing import Optional
+
+from django.conf import settings
+from django.core.cache import cache
+from pypdf import PdfReader, PdfWriter
+
+
+def get_textbook_pdf_path() -> str:
+    return os.path.join(settings.MEDIA_ROOT, 'textbook', 'base.pdf')
+
+
+@lru_cache(maxsize=1)
+def _cached_pdf_reader(path: str, modified_ns: int, file_size: int, inode: int) -> PdfReader:
+    """Reuse the parsed PDF index until the active textbook file changes."""
+    return PdfReader(path)
+
+
+def _get_pdf_reader(path: str) -> PdfReader:
+    stat = os.stat(path)
+    return _cached_pdf_reader(path, stat.st_mtime_ns, stat.st_size, stat.st_ino)
+
+
+def get_pdf_page_count(pdf_path: Optional[str] = None) -> int:
+    path = pdf_path or get_textbook_pdf_path()
+    if not os.path.exists(path):
+        return 0
+    stat = os.stat(path)
+    version = f'{stat.st_mtime_ns}:{stat.st_size}:{stat.st_ino}'
+    cache_key = f'textbook:page-count:{hashlib.sha256(version.encode()).hexdigest()[:20]}'
+
+    def count_pages():
+        return len(_get_pdf_reader(path).pages)
+
+    try:
+        return cache.get_or_set(cache_key, count_pages, timeout=3600)
+    except Exception:
+        return count_pages()
+
+
+def extract_page_pdf(page_number: int, pdf_path: Optional[str] = None) -> bytes:
+    """Извлекает одну страницу и возвращает одностраничный PDF."""
+    path = pdf_path or get_textbook_pdf_path()
+    if not os.path.exists(path):
+        raise FileNotFoundError(f'PDF not found: {path}')
+    reader = _get_pdf_reader(path)
+    total = len(reader.pages)
+    page_number = int(page_number)
+    if page_number < 1 or page_number > total:
+        raise ValueError(f'Page {page_number} out of range (1-{total})')
+
+    writer = PdfWriter()
+    writer.add_page(reader.pages[page_number - 1])
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tuple[Path, str]:
+    """Generate a versioned private page file once; Nginx serves its bytes."""
+    source = pdf_path or get_textbook_pdf_path()
+    if not os.path.exists(source):
+        raise FileNotFoundError(f'PDF not found: {source}')
+
+    stat = os.stat(source)
+    version_data = f'{stat.st_mtime_ns}:{stat.st_size}:{stat.st_ino}'.encode()
+    version = hashlib.sha256(version_data).hexdigest()[:20]
+    cache_dir = Path(settings.PRIVATE_CACHE_ROOT) / 'textbook-pages' / version
+    cache_dir.mkdir(parents=True, exist_ok=True, mode=0o750)
+    target = cache_dir / f'page-{int(page_number):05d}.pdf'
+    if target.is_file() and target.stat().st_size:
+        return target, version
+
+    lock = None
+    acquired = False
+    try:
+        lock = __import__('django.core.cache', fromlist=['cache']).cache.lock(
+            f'pdf-page:{version}:{int(page_number)}', timeout=300, blocking_timeout=120
+        )
+        acquired = lock.acquire(blocking=True)
+    except Exception:
+        # A non-Redis local cache cannot coordinate processes; atomic replace below
+        # still prevents partially written files from being served.
+        lock = None
+
+    try:
+        if target.is_file() and target.stat().st_size:
+            return target, version
+
+        page_pdf = extract_page_pdf(page_number, source)
+        descriptor, temporary_name = tempfile.mkstemp(prefix='.page-', suffix='.pdf', dir=cache_dir)
+        try:
+            with os.fdopen(descriptor, 'wb') as output_file:
+                output_file.write(page_pdf)
+                output_file.flush()
+                os.fsync(output_file.fileno())
+            os.chmod(temporary_name, 0o640)
+            os.replace(temporary_name, target)
+        finally:
+            if os.path.exists(temporary_name):
+                os.remove(temporary_name)
+        return target, version
+    finally:
+        if lock is not None and acquired:
+            lock.release()
+
+
+def check_request_origin(request) -> bool:
+    """Разрешает запросы PDF только с текущего origin, если браузер это сообщает."""
+    fetch_site = request.META.get('HTTP_SEC_FETCH_SITE', '').lower()
+    if fetch_site and fetch_site != 'same-origin':
+        return False
+
+    expected_origin = f'{request.scheme}://{request.get_host()}'.lower().rstrip('/')
+    origin = request.META.get('HTTP_ORIGIN', '').lower().rstrip('/')
+    if origin:
+        return origin == expected_origin
+
+    referer = request.META.get('HTTP_REFERER', '').lower()
+    if referer:
+        return referer.startswith(expected_origin + '/')
+
+    # Same-origin fetch metadata is present in modern browsers. Older clients
+    # may omit both headers; the endpoint still independently requires login.
+    return fetch_site == 'same-origin' or bool(
+        getattr(request, 'user', None) and request.user.is_authenticated
+    )

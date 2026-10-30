@@ -1,0 +1,27 @@
+{% extends "core/base_site.html" %}
+{% load static %}
+{% block title %}{{ equipment.name }} - Подробнее{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'core/css/pages/equipment_detail.css' %}">{% endblock %}
+{% block head_extra %}<script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>{% endblock %}
+{% block content %}
+<div class="container">
+    {% include "core/partials/equipment_detail/heading.html" %}
+    <div class="product-grid">
+        {% include "core/partials/equipment_detail/gallery.html" %}
+        {% include "core/partials/equipment_detail/info.html" %}
+    </div>
+    {% include "core/partials/equipment_detail/summary.html" %}
+</div>
+{% include "core/partials/equipment_detail/viewer_modals.html" %}
+{% endblock %}
+{% block scripts %}
+<script type="module" src="{% static 'core/js/3d-viewer.js' %}"></script>
+<script src="{% static 'core/js/equipment_detail.js' %}?v=20261029"></script>
+{% endblock %}

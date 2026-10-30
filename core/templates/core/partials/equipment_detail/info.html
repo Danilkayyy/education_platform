@@ -1,0 +1,38 @@
+<!-- Правая колонка: информация -->
+            <div class="info-section">
+                <!-- Назначение -->
+                {% if equipment.short_description %}
+                <div class="purpose">
+                    <h3>🎯 Назначение</h3>
+                    <p>{{ equipment.short_description }}</p>
+                </div>
+                {% endif %}
+
+                <!-- Классификация по уровням -->
+                <div class="classification">
+                    {% if equipment.process_level1 %}
+                    <div class="class-item">
+                        <span class="class-label">1-й уровень:</span>
+                        <span class="class-value">{{ equipment.get_process_level1_display }}</span>
+                    </div>
+                    {% endif %}
+
+                    {% if equipment.process_level2 %}
+                    <div class="class-item">
+                        <span class="class-label">2-й уровень:</span>
+                        <span class="class-value">{{ equipment.get_process_level2_display }}</span>
+                    </div>
+                    {% endif %}
+
+                    {% if equipment.functional_type %}
+                    <div class="class-item">
+                        <span class="class-label">3-й уровень:</span>
+                        <span class="class-value">{{ equipment.get_functional_type_display }}</span>
+                    </div>
+                    {% endif %}
+                </div>
+
+
+{% include "core/partials/equipment_detail/attributes.html" %}
+{% include "core/partials/equipment_detail/actions.html" %}
+</div>

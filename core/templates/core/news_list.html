@@ -1,0 +1,9 @@
+{% extends "core/base_site.html" %}
+{% load static %}
+{% block title %}Новости - Каталог оборудования{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'core/css/pages/news_list.css' %}">{% endblock %}
+{% block content %}
+{% include "core/partials/news/page_heading.html" %}
+{% include "core/partials/news/grid.html" %}
+{% include "core/partials/news/pagination.html" %}
+{% endblock %}
