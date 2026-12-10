@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import threading
+import time
 
 from celery import shared_task
 from celery.signals import heartbeat_sent, worker_ready, worker_shutting_down
@@ -10,6 +11,7 @@ from django.utils import timezone
 from .ai_queue import release_ai_slot
 from .models import AIJob, Equipment
 from .pdf_security import get_cached_page_path, get_pdf_page_count
+from .rag_reranker import warm_reranker
 
 logger = logging.getLogger(__name__)
 _service = None
@@ -34,6 +36,8 @@ def initialize_ai_worker(sender=None, **kwargs):
         service = get_ai_chat_service()
         status = service.get_status()
         ready = bool(status.get('chroma_loaded'))
+        if ready:
+            warm_reranker()
         cache.set('ai_worker_model_status_v1', {
             'ready': ready,
             'vectors': status.get('vectors_count', 0),
@@ -68,6 +72,7 @@ def run_ai_job(self, job_id: str):
         release_ai_slot(job_id)
         return
 
+    claimed_at = timezone.now()
     claimed = AIJob.objects.filter(pk=job_id, status=AIJob.Status.QUEUED).update(
         status=AIJob.Status.RUNNING
     )
@@ -94,9 +99,11 @@ def run_ai_job(self, job_id: str):
 
     job.refresh_from_db()
     question = job.question
+    timings = {}
+    processing_started = time.perf_counter()
     try:
         service = get_ai_chat_service()
-        answer = asyncio.run(service.ask(str(job.user_id), question))
+        answer = asyncio.run(service.ask(str(job.user_id), question, timings=timings))
         final_status = AIJob.Status.SUCCEEDED
         final_answer = answer or 'Не удалось получить ответ. Попробуйте позже.'
     except Exception as exc:
@@ -104,12 +111,24 @@ def run_ai_job(self, job_id: str):
         final_status = AIJob.Status.FAILED
         final_answer = 'Сервис временно недоступен. Попробуйте позже.'
     finally:
+        persistence_started = time.perf_counter()
         try:
             AIJob.objects.filter(pk=job_id, status=AIJob.Status.RUNNING).update(
                 answer=final_answer,
                 status=final_status,
                 question='',
                 updated_at=timezone.now(),
+            )
+            logger.info(
+                "AI timings job=%s queue_ms=%.1f search_ms=%.1f context_ms=%.1f "
+                "generation_ms=%.1f persist_ms=%.1f worker_ms=%.1f",
+                job_id,
+                max(0.0, (claimed_at - job.created_at).total_seconds() * 1000),
+                timings.get("search", 0.0),
+                timings.get("context", 0.0),
+                timings.get("generation", 0.0),
+                (time.perf_counter() - persistence_started) * 1000,
+                (time.perf_counter() - processing_started) * 1000,
             )
         finally:
             release_ai_slot(job_id)

@@ -1,0 +1,96 @@
+import unittest
+from unittest.mock import Mock
+
+from .rag_retrieval import BM25Index, document_key
+
+try:
+    from .textbook_embeddings import E5Embeddings
+except ImportError:
+    E5Embeddings = None
+
+
+class BM25IndexTests(unittest.TestCase):
+    def test_exact_equipment_terms_rank_the_matching_chunk_first(self):
+        index = BM25Index(
+            [
+                {
+                    "text": "В теплообменнике передается теплота между потоками.",
+                    "metadata": {"page": 12, "section": "2.4", "chunk_index": 0},
+                },
+                {
+                    "text": "Адсорбер очищает газ при контакте с твердым адсорбентом.",
+                    "metadata": {
+                        "page": 85,
+                        "section": "5.2",
+                        "title": "Адсорберы",
+                        "chunk_index": 0,
+                    },
+                },
+            ]
+        )
+
+        results = index.search("Как работает адсорбер?", k=2)
+
+        self.assertTrue(results)
+        self.assertEqual(results[0]["metadata"]["page"], 85)
+
+    def test_heading_metadata_is_searchable(self):
+        index = BM25Index(
+            [
+                {
+                    "text": "Основные сведения о конструкции и назначении.",
+                    "metadata": {
+                        "page": 31,
+                        "title": "Центрифуги и сепараторы",
+                        "chunk_index": 0,
+                    },
+                }
+            ]
+        )
+
+        self.assertEqual(index.search("сепараторы", k=1)[0]["metadata"]["page"], 31)
+
+    def test_empty_or_unmatched_queries_return_no_results(self):
+        index = BM25Index([{"text": "Насосы и компрессоры", "metadata": {}}])
+
+        self.assertEqual(index.search("и в на", k=5), [])
+        self.assertEqual(index.search("экзотермическая", k=5), [])
+
+    def test_document_key_is_stable_across_integer_page_types(self):
+        first = document_key("chunk", {"page": 5, "section": "1.1", "chunk_index": 0})
+        second = document_key("chunk", {"page": 5.0, "section": "1.1", "chunk_index": 0})
+
+        self.assertEqual(first, second)
+
+    def test_collection_adapter_loads_documents_and_metadata(self):
+        collection = Mock()
+        collection.get.return_value = {
+            "ids": ["id-1"],
+            "documents": ["Насос подает жидкость."],
+            "metadatas": [{"page": 18, "chunk_index": 0}],
+        }
+
+        index = BM25Index.from_collection(collection)
+
+        self.assertEqual(index.count, 1)
+        self.assertEqual(index.search("насос", k=1)[0]["metadata"]["page"], 18)
+
+
+class E5EmbeddingTests(unittest.TestCase):
+    @unittest.skipIf(E5Embeddings is None, "LangChain dependencies are not installed")
+    def test_documents_and_queries_receive_distinct_prefixes(self):
+        embedding = E5Embeddings.__new__(E5Embeddings)
+        embedding._encoder = Mock()
+        embedding._encoder.embed_documents.side_effect = lambda texts: texts
+        embedding._encoder.embed_query.side_effect = lambda text: text
+
+        self.assertEqual(embedding.embed_documents(["текст", "passage: готово"]), [
+            "passage: текст",
+            "passage: готово",
+        ])
+        self.assertEqual(embedding.embed_query("вопрос"), "query: вопрос")
+        self.assertEqual(embedding.embed_queries(["вопрос"]), ["query: вопрос"])
+
+
+if __name__ == "__main__":
+    unittest.main()
