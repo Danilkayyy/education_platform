@@ -55,6 +55,8 @@ Compose хранит БД, Redis, медиа, статические файлы,
 - DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.137.42
 - DJANGO_CSRF_TRUSTED_ORIGINS=http://192.168.137.42:18080
 
+Если порт 18080 занят, задайте другой в DEMO_PORT и используйте его также в адресе и DJANGO_CSRF_TRUSTED_ORIGINS.
+
 Подставьте фактический адрес, пересоздайте контейнеры с docker compose up -d и откройте http://192.168.137.42:18080/ с другого устройства в этой сети. Для показа используйте отдельную учебную базу и тестовую учётную запись. PostgreSQL и Redis доступны внутри сети Compose.
 
 ## Запуск на ноутбуке (Windows)
@@ -78,7 +80,7 @@ CREATE DATABASE digital_textbook OWNER digital_textbook;
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install torch==2.2.2 --index-url https://download.pytorch.org/whl/cpu
+pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 

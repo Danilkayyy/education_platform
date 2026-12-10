@@ -2,7 +2,9 @@ name: digital-textbook-server
 
 x-app: &app
   image: digital-textbook:server
-  build: .
+  build:
+    context: .
+    network: host
   network_mode: host
   user: "${APP_UID:-1000}:${APP_GID:-1000}"
   env_file:

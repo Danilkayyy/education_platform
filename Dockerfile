@@ -15,8 +15,9 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
 WORKDIR /app
 
 COPY requirements.txt ./requirements.txt
-RUN python -m pip install --no-cache-dir --timeout 180 --retries 8 --index-url https://download.pytorch.org/whl/cpu torch==2.2.2 \
-    && python -m pip install --no-cache-dir --timeout 180 --retries 8 -r requirements.txt
+RUN python -m pip install --no-deps --timeout 90 --retries 3 --index-url https://download.pytorch.org/whl/cpu torch==2.10.0 \
+    && python -m pip install --timeout 90 --retries 3 torch==2.10.0 -r requirements.txt \
+    && python -m pip check
 
 COPY --chown=app:app . .
 RUN mkdir -p /app/staticfiles /app/media /app/private-cache /app/core/chroma_db /home/app/.cache \
