@@ -35,7 +35,9 @@ AI_CONTEXT_SECTION_WEIGHT = 0.05
 
 _SOURCE_REFERENCE = re.compile(r"\[(\d+)\]")
 _PAGE_REFERENCE = re.compile(
-    r"(?<!\w)(?:стр(?:аниц[а-яё]*)?\.?|с\.|page|pg\.?)\s*\d", re.IGNORECASE
+    r"(?<!\w)(?:стр(?:аниц[а-яё]*)?\.?|с\.|page|pg\.?)\s*[№#]?\s*(?P<page>\d+)"
+    r"(?P<remainder>\s*(?:[,;/–—-]|\bи\b)\s*\d+)?",
+    re.IGNORECASE,
 )
 
 AUTH_KEY = os.environ.get("GIGACHAT_AUTH_KEY", "").strip()
@@ -402,18 +404,29 @@ class AIChatService:
         return "\n\n---\n\n".join(formatted)
 
     def _render_grounded_answer(self, answer: str, context_results: List[Dict]) -> str:
-        """Resolve only source IDs present in the prompt to real PDF pages."""
+        """Render citations only for sources actually supplied to the model."""
         references = _SOURCE_REFERENCE.findall(answer)
-        if not references or _PAGE_REFERENCE.search(answer):
+        page_references = list(_PAGE_REFERENCE.finditer(answer))
+        if not references and not page_references:
             return ""
-        citations = {
-            str(index): self._build_citation(result)
-            for index, result in enumerate(context_results, start=1)
-            if result.get("page") is not None
-        }
-        if any(not citations.get(reference) for reference in references):
+
+        by_source = {}
+        by_page = {}
+        for index, result in enumerate(context_results, start=1):
+            page = result.get("page")
+            if page is None:
+                continue
+            citation = self._build_citation(result)
+            by_source[str(index)] = citation
+            by_page.setdefault(str(page), citation)
+
+        if any(not by_source.get(reference) for reference in references):
             return ""
-        return _SOURCE_REFERENCE.sub(lambda match: f"({citations[match.group(1)]})", answer)
+        if any(match["remainder"] or not by_page.get(match["page"]) for match in page_references):
+            return ""
+
+        answer = _PAGE_REFERENCE.sub(lambda match: by_page[match["page"]], answer)
+        return _SOURCE_REFERENCE.sub(lambda match: f"({by_source[match.group(1)]})", answer)
 
     def _fallback_answer_from_results(self, results: List[Dict]) -> str:
         citations = []
