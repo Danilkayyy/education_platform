@@ -1,66 +1,93 @@
-import os
-import sys
-import django
+from unittest.mock import patch
 
-# Настраиваем Django перед импортом моделей и сервисов
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'backend.settings')
-django.setup()
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
 
-# Теперь можно импортировать из Django-приложений
-from django.test import TestCase
-from .ai_chat import ai_chat_service
-
-import asyncio
-import time
+from .models import AIJob
 
 
-class ParallelChatTest(TestCase):
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+    SESSION_ENGINE="django.contrib.sessions.backends.db",
+    REDIS_URL="redis://unused.invalid/0",
+)
+class TextbookAssistantTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.reader = get_user_model().objects.create_user(username="reader")
+        cls.other_reader = get_user_model().objects.create_user(username="other-reader")
 
-    def test_parallel_requests(self):
-        """Тест параллельных запросов"""
+    def setUp(self):
+        cache.clear()
+        self.client.force_login(self.reader)
 
-        questions = [
-            "Что такое адсорбер?",
-            "Что такое абсорбер?",
-            "Что такое теплообменник?",
-            "Что такое адсорбер?",
-            "Что такое абсорбер?",
-            "Что такое теплообменник?",
-            "Что такое адсорбер?",
-            "Что такое абсорбер?",
-            "Что такое теплообменник?",
-            "Что такое адсорбер?",
+    def test_direct_page_navigation_does_not_create_a_job(self):
+        with patch("core.views.get_pdf_page_count", return_value=948):
+            response = self.client.post(
+                reverse("ai_ask"), {"question": "Перейди на страницу 57"}, content_type="application/json"
+            )
 
-        ]
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"answer": "Открываю страницу 57."})
+        self.assertFalse(AIJob.objects.exists())
 
-        async def make_request(user_id, question):
-            start = time.time()
-            answer = await ai_chat_service.ask(user_id, question)
-            elapsed = time.time() - start
-            return elapsed, answer[:100]
+    def test_full_queue_does_not_leave_an_unprocessed_job(self):
+        with patch("core.views.reserve_ai_slot", return_value=False):
+            response = self.client.post(
+                reverse("ai_ask"), {"question": "Что такое адсорбер?"}, content_type="application/json"
+            )
 
-        async def run_parallel():
-            tasks = [make_request(f"user_{i}", q) for i, q in enumerate(questions)]
-            return await asyncio.gather(*tasks)
+        self.assertEqual(response.status_code, 429)
+        self.assertFalse(AIJob.objects.exists())
 
-        print("\n" + "=" * 60)
-        print("ТЕСТ ПАРАЛЛЕЛЬНЫХ ЗАПРОСОВ")
-        print("=" * 60)
+    def test_successful_request_dispatches_a_job_for_the_reader(self):
+        with (
+            patch("core.views.reserve_ai_slot", return_value=True) as reserve,
+            patch("core.views.run_ai_job.delay") as dispatch,
+        ):
+            response = self.client.post(
+                reverse("ai_ask"), {"question": "Что такое адсорбер?"}, content_type="application/json"
+            )
 
-        start_all = time.time()
-        results = asyncio.run(run_parallel())
-        total_time = time.time() - start_all
+        self.assertEqual(response.status_code, 202)
+        job = AIJob.objects.get(pk=response.json()["job_id"])
+        self.assertEqual(job.user, self.reader)
+        self.assertEqual(job.status, AIJob.Status.QUEUED)
+        reserve.assert_called_once_with(str(job.pk))
+        dispatch.assert_called_once_with(str(job.pk))
 
-        for i, (elapsed, answer) in enumerate(results):
-            print(f"[user_{i + 1}] {elapsed:.2f} сек -> {answer}...")
+    def test_broker_failure_releases_the_slot_and_marks_the_job_failed(self):
+        with (
+            patch("core.views.reserve_ai_slot", return_value=True),
+            patch("core.views.release_ai_slot") as release,
+            patch("core.views.run_ai_job.delay", side_effect=RuntimeError("broker unavailable")),
+        ):
+            response = self.client.post(
+                reverse("ai_ask"), {"question": "Что такое адсорбер?"}, content_type="application/json"
+            )
 
-        avg_time = sum(r[0] for r in results) / len(results)
+        self.assertEqual(response.status_code, 503)
+        job = AIJob.objects.get()
+        self.assertEqual(job.status, AIJob.Status.FAILED)
+        self.assertEqual(job.question, "")
+        release.assert_called_once_with(str(job.pk))
 
-        print(f"\nОбщее время {len(questions)} запросов: {total_time:.2f} сек")
-        print(f"Среднее время на запрос: {avg_time:.2f} сек")
+    def test_another_reader_cannot_open_an_ai_job(self):
+        job = AIJob.objects.create(user=self.other_reader, question="Что такое адсорбер?")
 
-        if total_time < avg_time * 2.5:
-            print("\n✅ ПАРАЛЛЕЛЬНАЯ ОБРАБОТКА РАБОТАЕТ!")
-        else:
-            print("\n⚠️ ЗАПРОСЫ ВЫПОЛНЯЮТСЯ ПОСЛЕДОВАТЕЛЬНО!")
+        response = self.client.get(reverse("ai_job_status", kwargs={"job_id": job.pk}))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_ai_post_requires_csrf_even_for_an_authenticated_reader(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.reader)
+
+        response = client.post(
+            reverse("ai_ask"), {"question": "Открой страницу 57"}, content_type="application/json"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(AIJob.objects.exists())
