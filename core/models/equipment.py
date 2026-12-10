@@ -1,172 +1,13 @@
-import shutil
 import logging
-import tempfile
-import uuid
-
-from django.db import models, transaction
-from django.contrib.auth.models import User
-from django.utils import timezone
-import fitz
 import os
+import shutil
+import tempfile
 
 from django.conf import settings
+from django.db import models
 from pypdf import PdfReader, PdfWriter
 
 logger = logging.getLogger(__name__)
-
-
-class Textbook(models.Model):
-    """Модель для управления учебниками"""
-    title = models.CharField(
-        max_length=200,
-        verbose_name="Название",
-        help_text="Например: Учебник 2024, Версия 2.0 и т.д."
-    )
-    file = models.FileField(
-        upload_to='textbook/versions/',
-        verbose_name="PDF файл",
-        help_text="Загрузите PDF учебника"
-    )
-    uploaded_at = models.DateTimeField(
-        auto_now_add=True,
-        verbose_name="Дата загрузки"
-    )
-    is_active = models.BooleanField(
-        default=False,
-        verbose_name="Активен",
-        help_text="Использовать этот файл как основной учебник"
-    )
-    description = models.TextField(
-        verbose_name="Описание",
-        blank=True,
-        null=True,
-        help_text="Информация о версии, изменениях"
-    )
-    page_count = models.IntegerField(
-        verbose_name="Количество страниц",
-        blank=True,
-        null=True,
-        editable=False
-    )
-    file_size = models.CharField(
-        max_length=20,
-        verbose_name="Размер файла",
-        blank=True,
-        null=True,
-        editable=False
-    )
-
-    class Meta:
-        verbose_name = "Учебник"
-        verbose_name_plural = "Учебники"
-        ordering = ['-is_active', '-uploaded_at']
-
-    def __str__(self):
-        active = " (активен)" if self.is_active else ""
-        return f"{self.title}{active} - {self.uploaded_at.strftime('%d.%m.%Y')}"
-
-    def save(self, *args, **kwargs):
-        previous = None
-        if self.pk:
-            previous = Textbook.objects.filter(pk=self.pk).values('is_active', 'file').first()
-
-        file_changed = bool(self.file and (previous is None or previous['file'] != self.file.name))
-        should_sync_pdf = bool(
-            self.is_active and (previous is None or not previous['is_active'] or file_changed)
-        )
-
-        # If this textbook becomes active, deactivate the other versions.
-        if self.is_active:
-            Textbook.objects.filter(is_active=True).exclude(pk=self.pk).update(is_active=False)
-
-        if self.file and file_changed:
-            size_bytes = self.file.size
-            if size_bytes < 1024 * 1024:
-                self.file_size = f"{size_bytes / 1024:.1f} KB"
-            else:
-                self.file_size = f"{size_bytes / (1024 * 1024):.1f} MB"
-
-            try:
-                reader = PdfReader(self.file)
-                self.page_count = len(reader.pages)
-            except Exception:
-                self.page_count = 0
-            finally:
-                if hasattr(self.file, 'seek'):
-                    self.file.seek(0)
-
-        super().save(*args, **kwargs)
-
-        # Only copy when activating or replacing the active PDF, and replace it atomically.
-        if should_sync_pdf and self.file:
-            base_path = os.path.join(settings.MEDIA_ROOT, 'textbook', 'base.pdf')
-            base_directory = os.path.dirname(base_path)
-            os.makedirs(base_directory, exist_ok=True)
-            descriptor, temporary_path = tempfile.mkstemp(prefix='.base-', suffix='.pdf', dir=base_directory)
-            os.close(descriptor)
-            try:
-                shutil.copy2(self.file.path, temporary_path)
-                os.replace(temporary_path, base_path)
-            finally:
-                if os.path.exists(temporary_path):
-                    os.remove(temporary_path)
-
-            def enqueue_textbook_prewarm():
-                try:
-                    from .tasks import prewarm_textbook_cache
-
-                    prewarm_textbook_cache.delay()
-                except Exception:
-                    logger.exception('Could not queue textbook cache prewarming')
-
-            transaction.on_commit(enqueue_textbook_prewarm)
-
-    def get_download_url(self):
-        """Возвращает URL для скачивания"""
-        return self.file.url if self.file else '#'
-
-    def get_filename(self):
-        """Возвращает имя файла"""
-        return os.path.basename(self.file.name) if self.file else ''
-class News(models.Model):
-    title = models.CharField(max_length=200, verbose_name="Заголовок")
-    image = models.ImageField(upload_to='news/', verbose_name="Картинка", blank=True, null=True)
-    content = models.TextField(verbose_name="Текст")
-    external_link = models.URLField(verbose_name="Ссылка на внешний ресурс", blank=True, null=True)
-    attachment = models.FileField(upload_to='news/files/', verbose_name="Приложенный файл", blank=True, null=True)
-    created_at = models.DateTimeField(default=timezone.now, verbose_name="Дата публикации")
-    is_published = models.BooleanField(default=True, verbose_name="Опубликовано")
-    author = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Автор")
-
-    class Meta:
-        verbose_name = "Новость"
-        verbose_name_plural = "Новости"
-        ordering = ['-created_at']
-
-    def __str__(self):
-        return self.title
-
-
-class AIJob(models.Model):
-    """Short-lived, user-owned AI request state shared with the worker."""
-
-    class Status(models.TextChoices):
-        QUEUED = 'queued', 'В очереди'
-        RUNNING = 'running', 'Выполняется'
-        SUCCEEDED = 'succeeded', 'Готово'
-        FAILED = 'failed', 'Ошибка'
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='ai_jobs')
-    question = models.TextField(max_length=2000, blank=True)
-    answer = models.TextField(blank=True)
-    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED)
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ['-created_at']
-        indexes = [models.Index(fields=['user', '-created_at'], name='core_aijob_user_created')]
 
 
 class Equipment(models.Model):
@@ -189,10 +30,6 @@ class Equipment(models.Model):
     description = models.TextField(verbose_name="Описание (устаревшее)", blank=True, help_text="под фото")
 
     # --- ЗАКЛАДКИ ДЛЯ УЧЕБНИКА (одна на оборудование) ---
-    from pypdf import PdfReader, PdfWriter
-    import os
-    from django.conf import settings
-    import shutil
 
     # --- ЗАКЛАДКИ ДЛЯ УЧЕБНИКА ---
     bookmark_name = models.CharField(
@@ -669,6 +506,7 @@ class Equipment(models.Model):
         verbose_name = "Оборудование"
         verbose_name_plural = "Оборудование"
         ordering = ['name']
+        indexes = [models.Index(fields=['is_active', 'name'], name='equip_active_name_idx')]
 
     def __str__(self):
         return self.name
@@ -755,7 +593,3 @@ class Equipment(models.Model):
 
     def get_construction_features_list(self):
         return self.construction_features.split(',') if self.construction_features else []
-    class Meta:
-        verbose_name = "Оборудование"
-        verbose_name_plural = "Оборудование"
-        ordering = ['name']
