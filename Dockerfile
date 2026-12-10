@@ -1,5 +1,8 @@
 FROM python:3.11-slim-bookworm
 
+ARG APP_UID=999
+ARG APP_GID=999
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -9,8 +12,8 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
     && apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system app \
-    && useradd --system --gid app --create-home app
+    && groupadd --gid "$APP_GID" app \
+    && useradd --uid "$APP_UID" --gid app --create-home app
 
 WORKDIR /app
 

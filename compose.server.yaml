@@ -5,6 +5,9 @@ x-app: &app
   build:
     context: .
     network: host
+    args:
+      APP_UID: ${APP_UID:-1000}
+      APP_GID: ${APP_GID:-1000}
   network_mode: host
   user: "${APP_UID:-1000}:${APP_GID:-1000}"
   env_file:
