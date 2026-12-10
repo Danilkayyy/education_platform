@@ -45,12 +45,11 @@ def get_pdf_page_count(pdf_path: Optional[str] = None) -> int:
         return count_pages()
 
 
-def extract_page_pdf(page_number: int, pdf_path: Optional[str] = None) -> bytes:
-    """Извлекает одну страницу и возвращает одностраничный PDF."""
-    path = pdf_path or get_textbook_pdf_path()
-    if not os.path.exists(path):
-        raise FileNotFoundError(f'PDF not found: {path}')
-    reader = _get_pdf_reader(path)
+def _write_page_pdf(page_number: int, pdf_path: str, output_file) -> None:
+    """Записывает одну страницу PDF напрямую в файловый объект."""
+    if not os.path.exists(pdf_path):
+        raise FileNotFoundError(f'PDF not found: {pdf_path}')
+    reader = _get_pdf_reader(pdf_path)
     total = len(reader.pages)
     page_number = int(page_number)
     if page_number < 1 or page_number > total:
@@ -58,10 +57,15 @@ def extract_page_pdf(page_number: int, pdf_path: Optional[str] = None) -> bytes:
 
     writer = PdfWriter()
     writer.add_page(reader.pages[page_number - 1])
-    buffer = io.BytesIO()
-    writer.write(buffer)
-    return buffer.getvalue()
+    writer.write(output_file)
 
+
+def extract_page_pdf(page_number: int, pdf_path: Optional[str] = None) -> bytes:
+    """Извлекает одну страницу и возвращает одностраничный PDF."""
+    path = pdf_path or get_textbook_pdf_path()
+    buffer = io.BytesIO()
+    _write_page_pdf(page_number, path, buffer)
+    return buffer.getvalue()
 
 def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tuple[Path, str]:
     """Generate a versioned private page file once; Nginx serves its bytes."""
@@ -94,11 +98,10 @@ def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tu
         if target.is_file() and target.stat().st_size:
             return target, version
 
-        page_pdf = extract_page_pdf(page_number, source)
         descriptor, temporary_name = tempfile.mkstemp(prefix='.page-', suffix='.pdf', dir=cache_dir)
         try:
             with os.fdopen(descriptor, 'wb') as output_file:
-                output_file.write(page_pdf)
+                _write_page_pdf(page_number, source, output_file)
                 output_file.flush()
                 os.fsync(output_file.fileno())
             os.chmod(temporary_name, 0o640)
