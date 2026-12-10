@@ -84,39 +84,31 @@ TEMPLATES = [
 WSGI_APPLICATION = 'backend.wsgi.application'
 
 
-# Production must use PostgreSQL. SQLite is available only in DEBUG mode so an
-# unconfigured production worker cannot quietly start with a private database.
-DB_ENGINE = os.environ.get('DB_ENGINE', 'sqlite' if DEBUG else 'postgresql').strip().lower()
-if DB_ENGINE in {'postgres', 'postgresql'}:
-    if not DEBUG:
-        required_database_settings = ('POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD')
-        missing_database_settings = [name for name in required_database_settings if not os.environ.get(name)]
-        if missing_database_settings:
-            raise ImproperlyConfigured(
-                'Production PostgreSQL settings are missing: ' + ', '.join(missing_database_settings)
-            )
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('POSTGRES_DB', 'digital_textbook'),
-            'USER': os.environ.get('POSTGRES_USER', 'digital_textbook'),
-            'PASSWORD': os.environ.get('POSTGRES_PASSWORD', ''),
-            'HOST': os.environ.get('POSTGRES_HOST', '127.0.0.1'),
-            'PORT': os.environ.get('POSTGRES_PORT', '5432'),
-            'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', '60')),
-            'CONN_HEALTH_CHECKS': True,
-            'OPTIONS': {'connect_timeout': 5},
-        }
+# PostgreSQL is the only supported database in both local and production runs.
+DB_ENGINE = os.environ.get('DB_ENGINE', 'postgresql').strip().lower()
+if DB_ENGINE not in {'postgres', 'postgresql'}:
+    raise ImproperlyConfigured('This project requires PostgreSQL; SQLite and other databases are unsupported.')
+
+required_database_settings = ('POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD')
+missing_database_settings = [name for name in required_database_settings if not os.environ.get(name)]
+if missing_database_settings:
+    raise ImproperlyConfigured(
+        'PostgreSQL settings are missing: ' + ', '.join(missing_database_settings)
+    )
+
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.environ['POSTGRES_DB'],
+        'USER': os.environ['POSTGRES_USER'],
+        'PASSWORD': os.environ['POSTGRES_PASSWORD'],
+        'HOST': os.environ.get('POSTGRES_HOST', '127.0.0.1'),
+        'PORT': os.environ.get('POSTGRES_PORT', '5432'),
+        'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', '60')),
+        'CONN_HEALTH_CHECKS': True,
+        'OPTIONS': {'connect_timeout': 5},
     }
-elif DEBUG and DB_ENGINE in {'sqlite', 'sqlite3'}:
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
-else:
-    raise ImproperlyConfigured('Production requires DB_ENGINE=postgresql; SQLite is allowed only with DEBUG=true.')
+}
 
 # Every production worker must share cache entries and sessions through Redis.
 REDIS_URL = os.environ.get('REDIS_URL', '').strip()

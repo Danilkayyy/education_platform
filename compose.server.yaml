@@ -1,0 +1,53 @@
+name: digital-textbook-server
+
+x-app: &app
+  image: digital-textbook:server
+  build: .
+  network_mode: host
+  user: "${APP_UID:-1000}:${APP_GID:-1000}"
+  env_file:
+    - ${APP_ENV_FILE:-/etc/digital-textbook.env}
+    - ${DATABASE_ENV_FILE:-/etc/digital-textbook-db.env}
+  environment:
+    DJANGO_DEBUG: "false"
+    DB_ENGINE: postgresql
+    POSTGRES_HOST: 127.0.0.1
+    PRIVATE_CACHE_ROOT: /app/private-cache
+  volumes:
+    - ./media:/app/media
+    - ./staticfiles:/app/staticfiles
+    - ./core/chroma_db:/app/core/chroma_db
+    - ${PRIVATE_CACHE_ROOT:?Set PRIVATE_CACHE_ROOT from /etc/digital-textbook.env}:/app/private-cache
+    - /home/obuhov/.cache:/home/app/.cache
+  init: true
+
+services:
+  migrate:
+    <<: *app
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
+
+  web:
+    <<: *app
+    command:
+      - sh
+      - -c
+      - python manage.py collectstatic --noinput && exec gunicorn --bind 127.0.0.1:8001 --workers 4 --timeout 120 --max-requests 5000 --max-requests-jitter 500 --keep-alive 5 backend.wsgi:application
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "/app/ops/docker/healthcheck.py", "8001"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "backend", "worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped

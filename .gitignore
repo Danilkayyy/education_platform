@@ -3,6 +3,13 @@
 .env.*
 !.env.example
 *.env
+.secrets/
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
 
 # Runtime and generated data
 __pycache__/
@@ -11,6 +18,8 @@ __pycache__/
 venv/
 staticfiles/
 media/
+private_cache/
+private-cache/
 db.sqlite3
 db.sqlite3-*
 core/chroma_db/

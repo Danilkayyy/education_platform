@@ -18,7 +18,44 @@
 - AI/RAG: GigaChat, ChromaDB, `intfloat/multilingual-e5-base`.
 - HTML, CSS, JavaScript, Three.js.
 
-**MySQL не поддерживается.** В production используется PostgreSQL. Настройки ниже также запускают локальную разработку на PostgreSQL, чтобы она соответствовала серверу.
+**Поддерживается только PostgreSQL.** SQLite и MySQL не используются ни локально, ни на сервере. Все подключения к базе и ключи задаются через окружение, а не в исходниках.
+
+## Быстрый запуск через Docker
+
+Docker Compose поднимает отдельные локальные PostgreSQL и Redis, Django под Gunicorn, Celery worker и Nginx. Контейнеры не подключаются к серверной базе.
+
+В PowerShell из корня проекта:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Откройте `.env` и замените `DJANGO_SECRET_KEY` и `POSTGRES_PASSWORD` на локальные случайные значения. Файл `.env` исключён из Git и Docker-образа. Для AI добавьте `GIGACHAT_AUTH_KEY`; без него сайт работает, но AI-помощник не отвечает.
+
+```powershell
+docker compose up --build -d
+docker compose exec web python manage.py createsuperuser
+```
+
+Сайт доступен только на этом компьютере по адресу [http://localhost:18080/](http://localhost:18080/), админка — `/admin/`. Для индексации учебника загрузите PDF через админку, затем выполните:
+
+```powershell
+docker compose exec web python manage.py rebuild_textbook_embeddings
+```
+
+Compose хранит БД, Redis, медиа, статические файлы, Chroma и кэш моделей в именованных volumes. `docker compose down` останавливает службы и сохраняет данные. `docker compose down -v` удаляет volumes вместе с локальной базой и файлами.
+
+Для просмотра логов используйте `docker compose logs -f web worker nginx`. В Docker-образ не попадают `.env`, SQLite, пользовательские медиа, индекс Chroma и кэш защищённых страниц учебника.
+
+### Показ на ноутбуке через общую сеть
+
+По умолчанию Docker публикует веб-интерфейс по адресу http://127.0.0.1:18080/. Для показа с другого компьютера укажите в локальном .env IPv4 ноутбука в учебной сети, например:
+
+- DEMO_BIND_IP=192.168.137.42
+- DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.137.42
+- DJANGO_CSRF_TRUSTED_ORIGINS=http://192.168.137.42:18080
+
+Подставьте фактический адрес, пересоздайте контейнеры с docker compose up -d и откройте http://192.168.137.42:18080/ с другого устройства в этой сети. Для показа используйте отдельную учебную базу и тестовую учётную запись. PostgreSQL и Redis доступны внутри сети Compose.
 
 ## Запуск на ноутбуке (Windows)
 
@@ -108,7 +145,7 @@ python manage.py rebuild_textbook_embeddings --pdf 'C:\путь\к\учебни�
 
 Первое построение индекса скачивает модель `intfloat/multilingual-e5-base`. Оно может занять несколько минут. Индекс Chroma хранится локально и не коммитится в Git.
 
-> В настройках проекта оставлен SQLite как временный запасной вариант для разработки. Эта инструкция явно задаёт `DB_ENGINE=postgresql`, поэтому локальный запуск выше использует PostgreSQL. На сервере SQLite не используется.
+Для прямого запуска Django из локального виртуального окружения также задайте `DB_ENGINE=postgresql` и параметры доступной PostgreSQL, как в шаге 3. Django завершит запуск с понятной ошибкой конфигурации, если база или её параметры отсутствуют.
 
 ## Развёртывание и обновление сервера
 
@@ -125,38 +162,67 @@ Production-переменные хранятся вне репозитория �
 
 Nginx завершает HTTPS и отдаёт статику и защищённый кэш страниц PDF. Обычные медиа лежат в `media/`; пользовательские файлы, PostgreSQL, Redis и каталог Chroma не являются частью Git-репозитория. Не удаляйте их при обновлении кода.
 
-### Обычное обновление кода
+### Запуск приложения в Docker на сервере
 
-Команды выполняются на сервере из каталога приложения. Они применяют миграции и собирают статику, но не удаляют данные PostgreSQL или медиафайлы.
+`compose.server.yaml` запускает тот же образ, что и локальная сборка, но использует уже установленные на сервере PostgreSQL и Redis, системный Nginx и существующие каталоги данных. База и медиа не копируются в контейнер. Внешние секреты остаются в `/etc/digital-textbook.env` и `/etc/digital-textbook-db.env`.
 
-Перед обновлением проверьте, что `origin` указывает на private-репозиторий с этой версией проекта:
+После установки Docker Engine и Docker Compose проверьте UID/GID пользователя приложения и включите автозапуск Docker:
+
+```bash
+id obuhov
+sudo systemctl enable --now docker
+docker compose version
+```
+
+Из каталога приложения проверьте production-конфигурацию, создайте резервную копию и сначала поднимите только web. Старый Celery worker пока продолжает выполнять задачи:
 
 ```bash
 cd /home/obuhov/backend
-git remote -v
-# Только при переносе на новый репозиторий настройте адрес один раз:
-# git remote set-url origin <URL-private-репозитория>
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml config --quiet
+sudo systemctl start digital-textbook-backup.service
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml up --build -d web
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml ps
+curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
+```
+
+Compose подключает к контейнеру текущие `media/`, `staticfiles/`, `core/chroma_db/`, кэш учебника из `PRIVATE_CACHE_ROOT` и `/home/obuhov/.cache`. Каталоги должны быть доступны на запись пользователю приложения; `APP_UID` и `APP_GID` можно задать в окружении команды, если `obuhov` не использует UID/GID `1000`.
+
+После проверки контейнера `web` поменяйте в конфигурации виртуального хоста Nginx только upstream приложения с Unix-сокета Gunicorn на `http://127.0.0.1:8001`, проверьте конфигурацию (`nginx -t`) и перезагрузите Nginx. Затем остановите старые `gunicorn` и `digital-textbook-celery` и запустите контейнерный worker:
+
+```bash
+sudo systemctl stop gunicorn digital-textbook-celery
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml up -d worker
+```
+
+Так при проверке нового web старый worker остаётся активным, а после переключения не запускаются два Celery worker одновременно. TLS, текущий Nginx, PostgreSQL, Redis и резервное копирование остаются на хосте.
+
+Контейнеры web и worker используют `restart: unless-stopped`; после перезагрузки сервера их поднимет Docker. Миграцию `0012_query_indexes` Compose применяет к текущей PostgreSQL до запуска web и worker. Для отката верните upstream Nginx на прежний Unix-сокет, остановите контейнерный worker и запустите systemd-службы.
+
+### Обновление кода после перехода сервера на Docker
+
+Обновляйте код на сервере из каталога приложения. Сначала образ собирается, пока текущие службы продолжают работать. Перед миграциями создаётся резервная копия PostgreSQL и медиа, затем останавливается worker и Compose обновляет web и worker. Команды не удаляют тома, базу или медиафайлы.
+
+```bash
+cd /home/obuhov/backend
 git pull --ff-only origin main
-source venv/bin/activate
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py collectstatic --noinput
-python manage.py check --deploy
-sudo systemctl restart gunicorn digital-textbook-celery
-sudo systemctl reload nginx
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml config --quiet
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml build
+sudo systemctl start digital-textbook-backup.service
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml stop worker
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml up -d
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml ps
+curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
 ```
 
-После обновления проверьте службы и страницу входа:
+Перед переключением сервера на Docker сначала выполните процедуру из раздела «Запуск приложения в Docker на сервере» и проверьте контейнеры, пока старые systemd-службы ещё работают. После перехода Nginx уже направляет трафик на Docker, поэтому обычные обновления не требуют ручного изменения upstream.
+
+Для диагностики проверяйте контейнеры приложения, логи Docker и хостовые службы базы, Redis и Nginx:
 
 ```bash
-systemctl is-active postgresql redis-server nginx gunicorn digital-textbook-celery
-curl -I https://ваш-домен/login/
-```
-
-Для журналов используйте:
-
-```bash
-sudo journalctl -u gunicorn -u digital-textbook-celery --since today
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml ps
+docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml logs --since 1h web worker
+systemctl is-active postgresql redis-server nginx
+curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
 sudo journalctl -u nginx --since today
 ```
 

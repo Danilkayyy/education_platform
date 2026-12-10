@@ -1,0 +1,28 @@
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    HF_HOME=/home/app/.cache/huggingface
+
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system app \
+    && useradd --system --gid app --create-home app
+
+WORKDIR /app
+
+COPY requirements.txt ./requirements.txt
+RUN python -m pip install --no-cache-dir --timeout 180 --retries 8 --index-url https://download.pytorch.org/whl/cpu torch==2.2.2 \
+    && python -m pip install --no-cache-dir --timeout 180 --retries 8 -r requirements.txt
+
+COPY --chown=app:app . .
+RUN mkdir -p /app/staticfiles /app/media /app/private-cache /app/core/chroma_db /home/app/.cache \
+    && chown -R app:app /app/staticfiles /app/media /app/private-cache /app/core/chroma_db /home/app/.cache
+
+USER app
+EXPOSE 8000
+
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "120", "backend.wsgi:application"]
