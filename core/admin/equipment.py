@@ -171,14 +171,16 @@ class EquipmentAdmin(admin.ModelAdmin):
     get_bookmark_info.short_description = "Закладка"
 
     def make_active(self, request, queryset):
+        count = queryset.count()
         queryset.update(is_active=True)
-        self.message_user(request, f"Активировано {queryset.count()} оборудований")
+        self.message_user(request, f"Активировано {count} оборудований")
 
     make_active.short_description = "Активировать выбранное оборудование"
 
     def make_inactive(self, request, queryset):
+        count = queryset.count()
         queryset.update(is_active=False)
-        self.message_user(request, f"Деактивировано {queryset.count()} оборудований")
+        self.message_user(request, f"Деактивировано {count} оборудований")
 
     make_inactive.short_description = "Деактивировать выбранное оборудование"
 
