@@ -178,10 +178,10 @@ docker compose version
 
 ```bash
 cd /home/obuhov/backend
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml config --quiet
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml config --quiet
 sudo systemctl start digital-textbook-backup.service
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml up --build -d web
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml ps
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --build -d web
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
 ```
 
@@ -191,7 +191,7 @@ Compose подключает к контейнеру текущие `media/`, `s
 
 ```bash
 sudo systemctl stop gunicorn digital-textbook-celery
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml up -d worker
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up -d worker
 ```
 
 Так при проверке нового web старый worker остаётся активным, а после переключения не запускаются два Celery worker одновременно. TLS, текущий Nginx, PostgreSQL, Redis и резервное копирование остаются на хосте.
@@ -205,12 +205,12 @@ docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml up -d
 ```bash
 cd /home/obuhov/backend
 git pull --ff-only origin main
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml config --quiet
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml build
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml config --quiet
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml build
 sudo systemctl start digital-textbook-backup.service
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml stop worker
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml up -d
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml ps
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml stop worker
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up -d
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
 ```
 
@@ -219,8 +219,8 @@ curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
 Для диагностики проверяйте контейнеры приложения, логи Docker и хостовые службы базы, Redis и Nginx:
 
 ```bash
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml ps
-docker compose --env-file /etc/digital-textbook.env -f compose.server.yaml logs --since 1h web worker
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml logs --since 1h web worker
 systemctl is-active postgresql redis-server nginx
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
 sudo journalctl -u nginx --since today
