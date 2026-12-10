@@ -1,0 +1,135 @@
+"""Evaluate page retrieval against the fixed, versioned textbook benchmark."""
+
+import json
+import math
+import os
+import statistics
+import time
+from pathlib import Path
+
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+
+from core.ai_chat import AIChatService
+
+
+def _rank(results, field, target):
+    seen = set()
+    for result in results:
+        value = result.get(field)
+        key = (field, str(value)) if value is not None else ("chunk", id(result))
+        if key in seen:
+            continue
+        seen.add(key)
+        if value == target:
+            return len(seen)
+    return 0
+
+
+def _metrics(ranks):
+    if not ranks:
+        return {"Recall@10": 0.0, "MRR@10": 0.0, "nDCG@10": 0.0, "n": 0}
+    n = len(ranks)
+    return {
+        "Recall@10": round(sum(0 < rank <= 10 for rank in ranks) / n, 4),
+        "MRR@10": round(sum(1 / rank for rank in ranks if 0 < rank <= 10) / n, 4),
+        "nDCG@10": round(
+            sum(1 / math.log2(rank + 1) for rank in ranks if 0 < rank <= 10) / n,
+            4,
+        ),
+        "n": n,
+    }
+
+
+class Command(BaseCommand):
+    help = "Run the fixed 40-question E5 + BM25 + cross-encoder benchmark."
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--output",
+            help="Optional path for a JSON copy of the results.",
+        )
+
+    def handle(self, *args, **options):
+        benchmark_path = Path(settings.BASE_DIR) / "docs" / "rag_benchmark_v1.json"
+        try:
+            benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
+            questions = benchmark["questions"]
+        except (OSError, KeyError, json.JSONDecodeError) as exc:
+            raise CommandError(f"Cannot load benchmark: {exc}") from exc
+        if len(questions) != 40:
+            raise CommandError("Benchmark v1 must contain exactly 40 questions")
+        if not all({"query", "section", "gold_page"} <= set(item) for item in questions):
+            raise CommandError("Benchmark entries need query, section and gold_page")
+
+        service = AIChatService()
+        if not service.db or not service.bm25 or not service.bm25.count:
+            raise CommandError("The textbook vector and BM25 indexes are unavailable")
+
+        original_flag = os.environ.get("RAG_RERANKER_ENABLED")
+        baseline_page, baseline_section = [], []
+        reranked_page, reranked_section, latency_ms = [], [], []
+        reranker_used = 0
+        try:
+            os.environ["RAG_RERANKER_ENABLED"] = "0"
+            for item in questions:
+                baseline = service._search(item["query"], k=10)
+                baseline_page.append(_rank(baseline, "page", item["gold_page"]))
+                baseline_section.append(_rank(baseline, "section", item["section"]))
+
+                os.environ["RAG_RERANKER_ENABLED"] = "1"
+                started = time.perf_counter()
+                reranked = service._search(item["query"], k=10)
+                latency_ms.append((time.perf_counter() - started) * 1000)
+                reranker_used += int(any("_rerank_rank" in row for row in reranked))
+                reranked_page.append(_rank(reranked, "page", item["gold_page"]))
+                reranked_section.append(_rank(reranked, "section", item["section"]))
+                os.environ["RAG_RERANKER_ENABLED"] = "0"
+        finally:
+            if original_flag is None:
+                os.environ.pop("RAG_RERANKER_ENABLED", None)
+            else:
+                os.environ["RAG_RERANKER_ENABLED"] = original_flag
+
+        holdout = sorted(range(0, len(questions), 4))
+        dev = [index for index in range(len(questions)) if index not in holdout]
+        splits = {"all": list(range(len(questions))), "dev": dev, "holdout": holdout}
+
+        def by_split(ranks):
+            return {name: _metrics([ranks[index] for index in indices]) for name, indices in splits.items()}
+
+        sorted_latency = sorted(latency_ms)
+        summary = {
+            "benchmark_version": benchmark.get("version"),
+            "gold_definition": benchmark.get("gold_definition"),
+            "queries": len(questions),
+            "holdout_indices": holdout,
+            "index_vectors": service.db._collection.count(),
+            "reranker_model": os.environ.get(
+                "RAG_RERANKER_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+            ),
+            "reranker_revision": os.environ.get(
+                "RAG_RERANKER_REVISION", "1427fd652930e4ba29e8149678df786c240d8825"
+            ),
+            "candidate_limit": int(os.environ.get("RAG_RERANKER_CANDIDATES", "50")),
+            "max_length": int(os.environ.get("RAG_RERANKER_MAX_LENGTH", "192")),
+            "reranker_used_queries": reranker_used,
+            "baseline_page": by_split(baseline_page),
+            "reranked_page": by_split(reranked_page),
+            "baseline_section": by_split(baseline_section),
+            "reranked_section": by_split(reranked_section),
+            "reranked_retrieval_latency_ms": {
+                "p50": round(statistics.median(sorted_latency), 1),
+                "p95": round(
+                    sorted_latency[min(len(sorted_latency) - 1, math.ceil(0.95 * len(sorted_latency)) - 1)],
+                    1,
+                ),
+                "mean": round(statistics.mean(sorted_latency), 1),
+            },
+        }
+        rendered = json.dumps(summary, ensure_ascii=False, indent=2)
+        if options.get("output"):
+            output_path = Path(options["output"])
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(rendered + "\n", encoding="utf-8")
+        self.stdout.write(rendered)
