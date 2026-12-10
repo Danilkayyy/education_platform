@@ -13,7 +13,7 @@ x-app: &app
   env_file:
     - ${APP_ENV_FILE:-/etc/digital-textbook.env}
     - ${DATABASE_ENV_FILE:-/etc/digital-textbook-db.env}
-  environment:
+  environment: &app-environment
     DJANGO_DEBUG: "false"
     DB_ENGINE: postgresql
     POSTGRES_HOST: 127.0.0.1
@@ -59,6 +59,9 @@ services:
   worker:
     <<: *app
     cpus: 1.0
+    environment:
+      <<: *app-environment
+      RAG_RERANKER_CPU_THREADS: "1"
     command: ["celery", "-A", "backend", "worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO"]
     depends_on:
       migrate:
