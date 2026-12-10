@@ -501,7 +501,7 @@ class AIChatService:
 
 ОТВЕТ:"""
 
-    async def _get_gigachat_token(self, retry_count: int = 0) -> str:
+    async def _get_gigachat_token(self) -> str:
         """Получение токена с блокировкой и повторными попытками при 429 ошибке"""
         global _token_cache
 
@@ -525,14 +525,13 @@ class AIChatService:
 
             try:
                 async with httpx.AsyncClient(verify=GIGACHAT_CA_BUNDLE or True, timeout=10) as client:
-                    response = await client.post(TOKEN_URL, headers=headers, data=data)
-
-                # Если 429 Too Many Requests - ждем и повторяем
-                if response.status_code == 429 and retry_count < 3:
-                    wait_time = 0.5 * (retry_count + 1)
-                    logger.warning(f"Rate limit (429) при получении токена, повтор через {wait_time} сек")
-                    await asyncio.sleep(wait_time)
-                    return await self._get_gigachat_token(retry_count + 1)
+                    for attempt in range(4):
+                        response = await client.post(TOKEN_URL, headers=headers, data=data)
+                        if response.status_code != 429 or attempt == 3:
+                            break
+                        wait_time = 0.5 * (attempt + 1)
+                        logger.warning("Rate limit (429) при получении токена, повтор через %.1f сек", wait_time)
+                        await asyncio.sleep(wait_time)
 
                 response.raise_for_status()
                 payload = response.json()
