@@ -194,6 +194,7 @@ Compose подключает к контейнеру текущие `media/`, `s
 ```bash
 sudo systemctl stop gunicorn digital-textbook-celery
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up -d worker
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python manage.py check_ai_worker --timeout 60
 ```
 
 Так при проверке нового web старый worker остаётся активным, а после переключения не запускаются два Celery worker одновременно. TLS, текущий Nginx, PostgreSQL, Redis и резервное копирование остаются на хосте.
@@ -212,6 +213,7 @@ docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-text
 sudo systemctl start digital-textbook-backup.service
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml stop worker
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up -d
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python manage.py check_ai_worker --timeout 60
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
 ```
