@@ -53,6 +53,7 @@ services:
 
   worker:
     <<: *app
+    cpus: 1.0
     command: ["celery", "-A", "backend", "worker", "--pool=solo", "--concurrency=1", "--loglevel=INFO"]
     depends_on:
       migrate:
