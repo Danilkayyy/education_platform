@@ -6,6 +6,7 @@ psycopg[binary]==3.2.13
 redis==5.2.1
 django-redis==5.4.0
 celery==5.4.0
+kombu==5.6.2
 
 # PDF
 pypdf==6.9.0
