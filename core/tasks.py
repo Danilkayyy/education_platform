@@ -74,7 +74,8 @@ def run_ai_job(self, job_id: str):
 
     claimed_at = timezone.now()
     claimed = AIJob.objects.filter(pk=job_id, status=AIJob.Status.QUEUED).update(
-        status=AIJob.Status.RUNNING
+        status=AIJob.Status.RUNNING,
+        updated_at=claimed_at,
     )
     if not claimed:
         job.refresh_from_db()
