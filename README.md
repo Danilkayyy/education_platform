@@ -182,14 +182,14 @@ docker compose version
 cd /home/obuhov/backend
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml config --quiet
 sudo systemctl start digital-textbook-backup.service
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --build -d web
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --build --wait --wait-timeout 180 web
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
-curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python /app/ops/docker/healthcheck.py 8001
 ```
 
 Compose подключает к контейнеру текущие `media/`, `staticfiles/`, `core/chroma_db/`, кэш учебника из `PRIVATE_CACHE_ROOT` и `/home/obuhov/.cache`. Каталоги должны быть доступны на запись пользователю приложения; `APP_UID` и `APP_GID` можно задать в окружении команды, если `obuhov` не использует UID/GID `1000`.
 
-После проверки контейнера `web` поменяйте в конфигурации виртуального хоста Nginx только upstream приложения с Unix-сокета Gunicorn на `http://127.0.0.1:8001`, проверьте конфигурацию (`nginx -t`) и перезагрузите Nginx. Затем остановите старые `gunicorn` и `digital-textbook-celery` и запустите контейнерный worker:
+После успешной проверки контейнера `web` поменяйте в конфигурации виртуального хоста Nginx только upstream приложения с Unix-сокета Gunicorn на `http://127.0.0.1:8001`, проверьте конфигурацию (`nginx -t`) и перезагрузите Nginx. Проверка готовности требует прямого HTTP 200 от Gunicorn, поэтому HTTPS-редирект считается ошибкой. Затем остановите старые `gunicorn` и `digital-textbook-celery` и запустите контейнерный worker:
 
 ```bash
 sudo systemctl stop gunicorn digital-textbook-celery
@@ -212,10 +212,10 @@ docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-text
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml build
 sudo systemctl start digital-textbook-backup.service
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml stop worker
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up -d
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --wait --wait-timeout 180
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python manage.py check_ai_worker --timeout 60
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
-curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python /app/ops/docker/healthcheck.py 8001
 ```
 
 Перед переключением сервера на Docker сначала выполните процедуру из раздела «Запуск приложения в Docker на сервере» и проверьте контейнеры, пока старые systemd-службы ещё работают. После перехода Nginx уже направляет трафик на Docker, поэтому обычные обновления не требуют ручного изменения upstream.
@@ -226,7 +226,7 @@ curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml logs --since 1h web worker
 systemctl is-active postgresql redis-server nginx
-curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8001/login/
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python /app/ops/docker/healthcheck.py 8001
 sudo journalctl -u nginx --since today
 ```
 
