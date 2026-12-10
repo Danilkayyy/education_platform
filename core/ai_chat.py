@@ -5,6 +5,8 @@ import threading
 import time
 import uuid
 import asyncio
+import hashlib
+import json
 import weakref
 from collections import OrderedDict
 from datetime import datetime
@@ -13,6 +15,7 @@ from typing import Dict, List, Optional
 import fitz
 import httpx
 from django.conf import settings
+from django.core.cache import cache
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
@@ -50,6 +53,32 @@ BASE_URL = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
 SCOPE = "GIGACHAT_API_B2B"
 
 _token_cache = {"token": None, "expires_at": 0}
+_SEARCH_CACHE_VERSION = 1
+_SEARCH_CACHE_TTL_SECONDS = 90
+
+
+def _search_cache_key(query: str, k: int) -> str:
+    enabled = os.environ.get("RAG_RERANKER_ENABLED", "1").strip().lower()
+    profile = {
+        "k": int(k),
+        "dense_candidates": AI_DENSE_SEARCH_CANDIDATES,
+        "lexical_candidates": AI_LEXICAL_SEARCH_CANDIDATES,
+        "lexical_weight": AI_LEXICAL_RRF_WEIGHT,
+        "rrf_constant": RRF_RANK_CONSTANT,
+        "reranker_enabled": enabled not in {"0", "false", "no", "off"},
+        "reranker_candidates": os.environ.get("RAG_RERANKER_CANDIDATES", "50"),
+        "reranker_model": os.environ.get("RAG_RERANKER_MODEL", ""),
+        "reranker_revision": os.environ.get("RAG_RERANKER_REVISION", ""),
+        "reranker_max_length": os.environ.get("RAG_RERANKER_MAX_LENGTH", "192"),
+    }
+    payload = json.dumps(
+        [_SEARCH_CACHE_VERSION, query.strip(), profile],
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return f"textbook-rag-search:v{_SEARCH_CACHE_VERSION}:{digest}"
 
 
 class AIChatService:
@@ -256,6 +285,14 @@ class AIChatService:
         if not self.db:
             return []
 
+        cache_key = _search_cache_key(query, k)
+        try:
+            cached = cache.get(cache_key)
+            if isinstance(cached, list):
+                return [dict(result) for result in cached]
+        except Exception as exc:
+            logger.debug("RAG search cache read failed (%s)", type(exc).__name__)
+
         ranked = {}
         first_seen = 0
 
@@ -311,7 +348,21 @@ class AIChatService:
                 ranked.values(),
                 key=lambda result: (-result["_rrf_score"], result["_first_seen"]),
             )
-            return rerank_results(query, ordered[: max(k * 5, AI_CONTEXT_MAX_RESULTS)])
+            results = rerank_results(
+                query, ordered[: max(k * 5, AI_CONTEXT_MAX_RESULTS)]
+            )
+            if results:
+                try:
+                    cache.set(
+                        cache_key,
+                        [dict(result) for result in results],
+                        timeout=_SEARCH_CACHE_TTL_SECONDS,
+                    )
+                except Exception as exc:
+                    logger.debug(
+                        "RAG search cache write failed (%s)", type(exc).__name__
+                    )
+            return results
         except Exception as exc:
             logger.error("Search error: %s", exc)
             return []
