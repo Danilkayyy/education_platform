@@ -33,6 +33,7 @@ AI_CONTEXT_RESULT_MAX_CHARS = 1000
 AI_CONTEXT_PAGE_WEIGHT = 0.10
 AI_CONTEXT_SECTION_WEIGHT = 0.05
 
+_DEFINITION_QUESTION = re.compile(r"^(?:что такое|что представляет собой|дай определение)\s+\S", re.IGNORECASE)
 _SOURCE_REFERENCE = re.compile(r"\[(\d+)\]")
 _PAGE_REFERENCE = re.compile(
     r"(?<!\w)(?:стр(?:аниц[а-яё]*)?\.?|с\.|page|pg\.?)\s*[№#]?\s*(?P<page>\d+)"
@@ -323,11 +324,44 @@ class AIChatService:
 
         return f"[{index}] {' | '.join(parts)}" if parts else f"[{index}] фрагмент учебника"
 
+    def _definition_source(self, question: str, results: List[Dict]) -> Optional[Dict]:
+        if not _DEFINITION_QUESTION.match(question):
+            return None
+
+        section = results[0].get("section")
+        cached = getattr(self, "_dense_documents", None)
+        if not section or cached is None or cached[0] is not self.db:
+            return None
+
+        entry = next((item for item in self.toc_entries if item.get("section_number") == section), None)
+        if entry is None:
+            return None
+
+        page = entry["page"]
+        # A section can start partway down the page, after text from the preceding section.
+        heading = re.compile(rf"(?<![\d.]){re.escape(section)}\.?\s+[а-яё]", re.IGNORECASE)
+        for document in cached[2].values():
+            if str(document.metadata.get("page")) != str(page):
+                continue
+            match = heading.search(document.page_content)
+            if match:
+                return {
+                    "page": page,
+                    "chapter": entry["chapter_number"],
+                    "section": section,
+                    "subsection": None,
+                    "title": entry["title"],
+                    "text": document.page_content[match.start():],
+                }
+        return None
+
     def _select_context_results(
         self,
         results: List[Dict],
         max_results: int = AI_CONTEXT_MAX_RESULTS,
         max_chars: int = AI_CONTEXT_MAX_CHARS,
+        *,
+        preferred_page: Optional[int] = None,
     ) -> List[Dict]:
         """Greedily balance RRF relevance and page coverage under the prompt budget."""
         if not results or max_results <= 0 or max_chars <= 0:
@@ -364,6 +398,7 @@ class AIChatService:
                     else 0.0
                 )
                 priority = (
+                    page == preferred_page if preferred_page is not None else False,
                     (relevance + page_bonus + section_bonus) / max(cost, 1),
                     relevance,
                     -source_index,
@@ -389,7 +424,11 @@ class AIChatService:
 
         return sorted(
             selected,
-            key=lambda result: (-float(result.get("_rrf_score", 0.0)), result.get("_first_seen", 0)),
+            key=lambda result: (
+                preferred_page is None or result.get("page") != preferred_page,
+                -float(result.get("_rrf_score", 0.0)),
+                result.get("_first_seen", 0),
+            ),
         )
 
     def _format_search_results(self, results: List[Dict], max_results: int = 5) -> str:
@@ -505,7 +544,7 @@ class AIChatService:
 2. После каждого ключевого утверждения поставь номер фрагмента из контекста в квадратных скобках, например [1]. Указывай только показанные номера фрагментов. Не пиши номера страниц, глав или ссылки самостоятельно.
 3. Если информации недостаточно, скажи: "Информация не найдена в учебнике".
 4. Не выдумывай факты и не используй внешние знания.
-5. Отвечай кратко, ясно и на русском языке.
+5. Отвечай кратко, ясно и на русском языке. В определении сохраняй тип среды и поглотителя как в источнике.
 
 {history_block}КОНТЕКСТ ИЗ УЧЕБНИКА:
 {context}
@@ -620,10 +659,19 @@ class AIChatService:
                 return "Информация по вашему вопросу не найдена в учебнике."
 
             stage_started = time.perf_counter()
+            definition_source = self._definition_source(question, search_results)
+            context_candidates = search_results
+            preferred_page = None
+            if definition_source:
+                preferred_page = definition_source["page"]
+                context_candidates = [definition_source] + [
+                    result for result in search_results if result.get("page") != preferred_page
+                ]
             context_results = self._select_context_results(
-                search_results,
+                context_candidates,
                 max_results=AI_CONTEXT_MAX_RESULTS,
                 max_chars=AI_CONTEXT_MAX_CHARS,
+                preferred_page=preferred_page,
             )
             context = self._format_search_results(context_results, max_results=AI_CONTEXT_MAX_RESULTS)
             prompt = self._make_prompt(question, context, history)

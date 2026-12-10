@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.documents import Document
+
 from .ai_chat import AIChatService
 
 
@@ -57,3 +59,28 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("стр. 657", answer)
         self.assertEqual(generate.await_count, 2)
         search.assert_called_once_with("что такое адсорбер", k=10)
+
+    async def test_definition_includes_the_start_of_the_retrieved_section(self):
+        service = AIChatService.__new__(AIChatService)
+        service.db = object()
+        service.user_histories = {}
+        service.toc_entries = [{"level": 3, "chapter_number": "7", "section_number": "7.3", "page": 648, "title": "7.3. Адсорбция"}]
+        process_text = "Избирательное поглощение компонентов поверхностью твёрдого адсорбента."
+        service._dense_documents = (service.db, None, {
+            "previous": Document(page_content="7.2.3. Экстракторы", metadata={"page": 648}),
+            "definition": Document(page_content=f"Вводный текст. 7.3. Адсорбция. {process_text}", metadata={"page": 648}),
+        })
+        result = {
+            "page": 654, "chapter": "7", "section": "7.3", "subsection": None,
+            "title": "Устройство адсорбера", "text": "Кольцевой адсорбер содержит корпус.",
+            "_rrf_score": 0.25,
+        }
+        with (
+            patch.object(service, "_search", return_value=[result]),
+            patch.object(service, "_gigachat_request", new_callable=AsyncMock) as generate,
+        ):
+            generate.return_value = "Адсорбер очищает среду на поверхности твёрдого адсорбента [1]."
+            answer = await service.ask("demo", "что такое адсорбер")
+
+        self.assertIn(process_text, generate.await_args.args[0])
+        self.assertIn("стр. 648", answer)
