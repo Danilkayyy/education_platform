@@ -6,6 +6,7 @@ import time
 import uuid
 import asyncio
 import weakref
+from collections import OrderedDict
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -32,6 +33,7 @@ AI_CONTEXT_MAX_CHARS = 8000
 AI_CONTEXT_RESULT_MAX_CHARS = 1000
 AI_CONTEXT_PAGE_WEIGHT = 0.10
 AI_CONTEXT_SECTION_WEIGHT = 0.05
+AI_HISTORY_MAX_USERS = 1000
 
 _DEFINITION_QUESTION = re.compile(r"^(?:что такое|что представляет собой|дай определение)\s+\S", re.IGNORECASE)
 _SOURCE_REFERENCE = re.compile(r"\[(\d+)\]")
@@ -54,7 +56,7 @@ class AIChatService:
     def __init__(self):
         self.chroma_dir = os.path.join(settings.BASE_DIR, "core", "chroma_db")
         self.pdf_path = os.path.join(settings.MEDIA_ROOT, "textbook", "base.pdf")
-        self.user_histories: Dict[str, List] = {}
+        self.user_histories: OrderedDict[str, List] = OrderedDict()
         self.db = None
         self.retriever = None
         self.bm25 = None
@@ -646,9 +648,7 @@ class AIChatService:
         if not self.db:
             return "База знаний не загружена. Сначала пересоберите эмбеддинги учебника."
 
-        if user_id not in self.user_histories:
-            self.user_histories[user_id] = []
-        history = self.user_histories[user_id]
+        history = self.user_histories.get(user_id, [])
 
         try:
             stage_started = time.perf_counter()
@@ -692,10 +692,11 @@ class AIChatService:
                 context_results or search_results
             )
 
-            history.append(HumanMessage(content=question))
-            history.append(AIMessage(content=answer))
-            if len(history) > 50:
-                self.user_histories[user_id] = history[-50:]
+            history = self.user_histories.pop(user_id, history)
+            history.extend((HumanMessage(content=question), AIMessage(content=answer)))
+            self.user_histories[user_id] = history[-50:]
+            if len(self.user_histories) > AI_HISTORY_MAX_USERS:
+                self.user_histories.popitem(last=False)
 
             return answer
         except Exception as exc:

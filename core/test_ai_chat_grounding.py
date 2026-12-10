@@ -1,4 +1,5 @@
 import unittest
+from collections import OrderedDict
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.documents import Document
@@ -37,7 +38,7 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_citation_gets_one_retry_with_the_existing_context(self):
         service = AIChatService.__new__(AIChatService)
         service.db = object()
-        service.user_histories = {}
+        service.user_histories = OrderedDict()
         service.toc_entries = []
         source = {
             "page": 657,
@@ -84,3 +85,48 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn(process_text, generate.await_args.args[0])
         self.assertIn("стр. 648", answer)
+
+
+class ConversationHistoryCacheTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.service = AIChatService.__new__(AIChatService)
+        self.service.db = object()
+        self.service.user_histories = OrderedDict()
+        self.service.toc_entries = []
+        self.source = {
+            "page": 21,
+            "chapter": "2",
+            "section": "2.1",
+            "subsection": None,
+            "title": "Корпус аппарата",
+            "text": "Корпус воспринимает нагрузку и удерживает рабочую среду.",
+            "_rrf_score": 0.3,
+            "_first_seen": 0,
+        }
+
+    async def test_history_is_lru_bounded_to_configured_user_count(self):
+        with (
+            patch("core.ai_chat.AI_HISTORY_MAX_USERS", 2),
+            patch.object(self.service, "_search", return_value=[self.source]),
+            patch.object(
+                self.service,
+                "_gigachat_request",
+                new_callable=AsyncMock,
+                return_value="Корпус удерживает рабочую среду [1].",
+            ),
+        ):
+            await self.service.ask("user-1", "Первый вопрос")
+            await self.service.ask("user-2", "Второй вопрос")
+            await self.service.ask("user-1", "Повторный вопрос")
+            await self.service.ask("user-3", "Третий вопрос")
+
+        self.assertEqual(list(self.service.user_histories), ["user-1", "user-3"])
+        self.assertEqual(len(self.service.get_user_history("user-1")), 2)
+        self.assertEqual(self.service.get_user_history("user-2"), [])
+
+    async def test_unanswered_query_does_not_create_history_entry(self):
+        with patch.object(self.service, "_search", return_value=[]):
+            answer = await self.service.ask("user-with-no-result", "Неизвестный вопрос")
+
+        self.assertIn("не найден", answer)
+        self.assertEqual(self.service.user_histories, {})
