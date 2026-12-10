@@ -133,27 +133,6 @@ class RateLimitedLoginView(LoginView):
         return response
 
 
-def _get_catalog_filter_options():
-    def load_options():
-        active_equipment = Equipment.objects.filter(is_active=True)
-        return {
-            'all_industries': list(
-                active_equipment.exclude(industry__isnull=True).exclude(industry='')
-                .values_list('industry', flat=True).distinct()
-            ),
-            'all_stages': list(
-                active_equipment.exclude(stage__isnull=True).exclude(stage='')
-                .values_list('stage', flat=True).distinct()
-            ),
-            'all_materials': list(
-                active_equipment.exclude(material__isnull=True).exclude(material='')
-                .values_list('material', flat=True).distinct()
-            ),
-        }
-
-    return cache.get_or_set('catalog_filter_options_v1', load_options, timeout=300)
-
-
 # ========== АВТОРИЗАЦИЯ ==========
 def register(request):
     if request.method == 'POST':
@@ -309,7 +288,6 @@ def catalog(request):
         'page_obj': page_obj,
         'feature_filter': feature_filter if feature_filter in feature_queries else '',
         'catalog_querystring': query_params.urlencode(),
-        **_get_catalog_filter_options(),
         'search_query': search_query,
     }
     return render(request, 'core/catalog.html', context)
