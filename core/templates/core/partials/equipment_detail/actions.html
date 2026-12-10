@@ -2,22 +2,24 @@
                 <div class="action-buttons">
                     <!-- Кнопка 3D модели -->
                     {% if equipment.model_3d_file %}
-                        <a href="javascript:void(0);"
-                           onclick="open3DViewer('{{ equipment.model_3d_file.url }}')"
-                           class="action-btn model3d-btn"
-                           style="background: linear-gradient(135deg, #2749A1, #1f397d);">
-                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
-                                <span style="font-size: 1.3em;">🎮</span>
-                                <span>3D модель</span>
-                            </span>
-                        </a>
+                        <button type="button"
+                                class="action-btn model3d-btn js-open-3d-viewer"
+                                data-model-url="{{ equipment.model_3d_file.url }}"
+                                data-model-title="{{ equipment.name }}">
+                            <svg class="model3d-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                                <path d="m4.5 7.7 7.5 4.2 7.5-4.2M12 12v8.5M8 5.2l8 4.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                            </svg>
+                            <span>3D-модель</span>
+                        </button>
                     {% else %}
                         <span class="action-btn model3d-btn disabled"
-                              style="background: linear-gradient(135deg, #95a5a6, #7f8c8d);">
-                            <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
-                                <span style="font-size: 1.3em;">🎮</span>
-                                <span>3D модель</span>
-                            </span>
+                              aria-disabled="true">
+                            <svg class="model3d-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                                <path d="m4.5 7.7 7.5 4.2 7.5-4.2M12 12v8.5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+                            </svg>
+                            <span>3D-модель</span>
                         </span>
                     {% endif %}
 
