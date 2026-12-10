@@ -1,7 +1,7 @@
 {% extends "core/base_site.html" %}
 {% load static %}
 {% block title %}{{ equipment.name }} - Подробнее{% endblock %}
-{% block page_css %}<link rel="stylesheet" href="{% static 'core/css/pages/equipment_detail.css' %}">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'core/css/pages/equipment_detail.css' %}?v=20261103e">{% endblock %}
 {% block head_extra %}<script type="importmap">
         {
             "imports": {
@@ -22,6 +22,6 @@
 {% include "core/partials/equipment_detail/viewer_modals.html" %}
 {% endblock %}
 {% block scripts %}
-<script type="module" src="{% static 'core/js/3d-viewer.js' %}"></script>
+<script type="module" src="{% static 'core/js/3d-viewer.js' %}?v=20261103g"></script>
 <script src="{% static 'core/js/equipment_detail.js' %}?v=20261029"></script>
 {% endblock %}

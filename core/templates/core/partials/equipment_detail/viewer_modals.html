@@ -36,106 +36,66 @@
         </div>
     </div>
 
-    <!-- Модальное окно для 3D просмотра -->
-    <div id="viewerModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 10000;">
+    <section id="viewerModal" class="model-viewer" role="dialog" aria-modal="true" aria-labelledby="viewerTitle" aria-hidden="true">
+        <header class="model-viewer__header">
+            <div class="model-viewer__heading">
+                <span class="model-viewer__eyebrow">ПРОСМОТР ОБОРУДОВАНИЯ</span>
+                <h2 id="viewerTitle">3D-модель</h2>
+            </div>
+            <div class="model-viewer__header-actions">
+                <span class="model-viewer__status"><span></span> Интерактивный просмотр</span>
+                <button class="model-viewer__close" type="button" aria-label="Закрыть 3D-модель" onclick="window.closeViewer()">×</button>
+            </div>
+        </header>
 
-        <!-- Кнопка закрытия -->
-        <div style="position: absolute; top: max(10px, 2vh); right: max(10px, 2vw); color: white; font-size: clamp(30px, 8vw, 40px); cursor: pointer; z-index: 10001; width: clamp(40px, 10vw, 50px); height: clamp(40px, 10vw, 50px); background: rgba(255,255,255,0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(5px); transition: all 0.3s;"
-             onclick="window.closeViewer()"
-             onmouseover="this.style.background='rgba(255,107,0,0.3)'"
-             onmouseout="this.style.background='rgba(255,255,255,0.1)'">
-            ×
+        <div id="viewerContainer" class="model-viewer__stage">
+            <div id="loadingIndicator" class="model-viewer__loading" role="status" aria-live="polite">
+                <span class="model-viewer__spinner"></span>
+                <span id="loadingMessage">Подготовка модели…</span>
+            </div>
         </div>
 
-        <!-- ВЕРХНЯЯ СВОРАЧИВАЮЩАЯСЯ ПАНЕЛЬ (ползунки) -->
-        <div id="topPanel" style="position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10005; width: 90%; max-width: 900px;">
-
-            <!-- Заголовок верхней панели -->
-            <div style="background: linear-gradient(135deg, #2c3e50, #1a252f); border-radius: 50px 50px 0 0; padding: 10px 20px; color: white; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.3);" onclick="toggleTopPanel()">
-                <span style="display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 18px;">✂️</span>
-                    <span style="font-weight: bold; font-size: 14px;">Сечения</span>
-                </span>
-                <span id="topToggle" style="font-size: 20px; transition: transform 0.3s;">▼</span>
-            </div>
-
-            <!-- Содержимое верхней панели -->
-            <div id="topContent" style="background: rgba(30,30,30,0.95); backdrop-filter: blur(10px); border-radius: 0 0 20px 20px; padding: 15px; border: 1px solid rgba(255,255,255,0.1); border-top: none; box-shadow: 0 4px 15px rgba(0,0,0,0.3);">
-                <div style="display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; align-items: center;">
-                    <div class="slider-item" style="flex: 1; min-width: 100px;">
-                        <label style="color: white; display: block; margin-bottom: 3px; font-size: 12px;">X</label>
-                        <input type="range" id="sectionX" min="-10" max="10" step="0.1" value="10" style="width: 100%;">
-                        <span id="sectionXValue" class="value-display" style="color: #ff6b00; display: block; text-align: center; font-size: 12px;">10.0</span>
-                    </div>
-                    <div class="slider-item" style="flex: 1; min-width: 100px;">
-                        <label style="color: white; display: block; margin-bottom: 3px; font-size: 12px;">Y</label>
-                        <input type="range" id="sectionY" min="-10" max="10" step="0.1" value="10" style="width: 100%;">
-                        <span id="sectionYValue" class="value-display" style="color: #ff6b00; display: block; text-align: center; font-size: 12px;">10.0</span>
-                    </div>
-                    <div class="slider-item" style="flex: 1; min-width: 100px;">
-                        <label style="color: white; display: block; margin-bottom: 3px; font-size: 12px;">Z</label>
-                        <input type="range" id="sectionZ" min="-10" max="10" step="0.1" value="10" style="width: 100%;">
-                        <span id="sectionZValue" class="value-display" style="color: #ff6b00; display: block; text-align: center; font-size: 12px;">10.0</span>
-                    </div>
-                    <button class="control-btn" onclick="resetSection()" style="background: #2749A1; border: none; color: white; padding: 6px 15px; border-radius: 20px; cursor: pointer; font-size: 13px;">⟲ Сброс</button>
+        <aside id="sectionPanel" class="model-viewer__section-panel" aria-label="Параметры сечения" hidden>
+            <div class="model-viewer__panel-heading">
+                <div>
+                    <span class="model-viewer__eyebrow">АНАЛИЗ ГЕОМЕТРИИ</span>
+                    <h3>Сечение модели</h3>
                 </div>
+                <button id="closeSectionPanel" class="model-viewer__icon-button" type="button" aria-label="Закрыть настройки сечения">×</button>
             </div>
-        </div>
+            <p class="model-viewer__panel-note">Переместите плоскость по выбранной оси.</p>
+            <label class="model-viewer__range-row" for="sectionX">
+                <span class="model-viewer__axis">X</span><input id="sectionX" type="range" min="-1" max="1" step="0.01" value="1"><output id="sectionXValue">1.00</output>
+            </label>
+            <label class="model-viewer__range-row" for="sectionY">
+                <span class="model-viewer__axis">Y</span><input id="sectionY" type="range" min="-1" max="1" step="0.01" value="1"><output id="sectionYValue">1.00</output>
+            </label>
+            <label class="model-viewer__range-row" for="sectionZ">
+                <span class="model-viewer__axis">Z</span><input id="sectionZ" type="range" min="-1" max="1" step="0.01" value="1"><output id="sectionZValue">1.00</output>
+            </label>
+            <button id="resetSection" class="model-viewer__text-button" type="button">Сбросить сечения</button>
+        </aside>
 
-        <!-- НИЖНЯЯ СВОРАЧИВАЮЩАЯСЯ ПАНЕЛЬ (кнопки) -->
-        <div id="bottomPanel" style="position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); z-index: 10005; width: 90%; max-width: 900px;">
+        <div id="modelTooltip" class="model-viewer__tooltip" aria-hidden="true"></div>
 
-            <!-- Заголовок нижней панели -->
-            <div style="background: linear-gradient(135deg, #2c3e50, #1a252f); border-radius: 20px 20px 0 0; padding: 10px 20px; color: white; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-shadow: 0 -4px 15px rgba(0,0,0,0.3);" onclick="toggleBottomPanel()">
-                <span style="display: flex; align-items: center; gap: 10px;">
-                    <span style="font-size: 18px;">🎮</span>
-                    <span style="font-weight: bold; font-size: 14px;">Управление моделью</span>
-                </span>
-                <span id="bottomToggle" style="font-size: 20px; transition: transform 0.3s;">▼</span>
+        <footer class="model-viewer__toolbar" aria-label="Управление 3D-моделью">
+            <div class="model-viewer__tool-group model-viewer__views" role="group" aria-label="Ракурс камеры">
+                <button class="model-viewer__tool-button" type="button" data-view="front" title="Вид спереди">Спереди</button>
+                <button class="model-viewer__tool-button" type="button" data-view="side" title="Вид сбоку">Сбоку</button>
+                <button class="model-viewer__tool-button" type="button" data-view="top" title="Вид сверху">Сверху</button>
+                <button id="fitModel" class="model-viewer__tool-button" type="button" title="Вписать модель в окно">Вписать</button>
             </div>
 
-            <!-- Содержимое нижней панели -->
-            <div id="bottomContent" style="background: rgba(30,30,30,0.95); backdrop-filter: blur(10px); border-radius: 0 0 20px 20px; padding: 15px; border: 1px solid rgba(255,255,255,0.1); border-top: none; box-shadow: 0 -4px 15px rgba(0,0,0,0.3);">
-                <div style="display: flex; gap: 15px; flex-wrap: wrap; justify-content: center;">
-                    <!-- Группа вращения -->
-                    <div class="control-group" style="display: flex; gap: 8px; background: rgba(255,255,255,0.1); padding: 8px; border-radius: 40px;">
-                        <button id="rotateXBtn" class="control-btn" style="background: #2749A1; border: none; color: white; width: 45px; height: 45px; border-radius: 25px; cursor: pointer; font-size: 16px;" title="Вращать по оси X">↻ X</button>
-                        <button id="rotateYBtn" class="control-btn" style="background: #2749A1; border: none; color: white; width: 45px; height: 45px; border-radius: 25px; cursor: pointer; font-size: 16px;" title="Вращать по оси Y">↻ Y</button>
-                        <button id="rotateZBtn" class="control-btn" style="background: #2749A1; border: none; color: white; width: 45px; height: 45px; border-radius: 25px; cursor: pointer; font-size: 16px;" title="Вращать по оси Z">↻ Z</button>
-                        <button onclick="resetRotation()" class="control-btn" style="background: #95a5a6; border: none; color: white; width: 45px; height: 45px; border-radius: 25px; cursor: pointer; font-size: 16px;" title="Сбросить вращение">⟲</button>
-                    </div>
-
-                    <!-- Группа разнесения с ползунком -->
-                    <div class="control-group" style="display: flex; flex-direction: column; gap: 8px; background: rgba(255,255,255,0.1); padding: 8px 15px; border-radius: 20px; min-width: 220px;">
-
-                        <!-- Кнопки управления -->
-                        <div style="display: flex; gap: 8px; justify-content: center;">
-                            <button id="explodeBtn" onclick="toggleExplode()" class="control-btn" style="background: #e67e22; border: none; color: white; width: 90px; height: 45px; border-radius: 25px; cursor: pointer; font-size: 14px;" title="Вкл/Выкл анимацию">📐 Анимация</button>
-                            <button onclick="resetExplode()" class="control-btn" style="background: #95a5a6; border: none; color: white; width: 45px; height: 45px; border-radius: 25px; cursor: pointer; font-size: 16px;" title="Сбросить разнесение">⟲</button>
-                        </div>
-
-                        <!-- Ползунок для ручного управления разнесением -->
-                        <div style="display: flex; align-items: center; gap: 10px; padding: 5px 0;">
-                            <span style="color: white; font-size: 12px; min-width: 35px;">0%</span>
-                            <input type="range" id="explodeSlider" min="0" max="1" step="0.01" value="0" style="flex: 1; height: 6px; -webkit-appearance: none; background: linear-gradient(90deg, #e67e22 0%, #f39c12 100%); border-radius: 3px;" oninput="updateExplodeFromSlider(this.value)">
-                            <span id="explodePercent" style="color: white; font-size: 12px; min-width: 35px; text-align: right;">0%</span>
-                        </div>
-                    </div>
+            <div class="model-viewer__tool-group model-viewer__tools">
+                <div class="model-viewer__explode-control">
+                    <button id="explodeBtn" class="model-viewer__tool-button" type="button" title="Показать сборку в разнесённом виде">Разнести</button>
+                    <input id="explodeSlider" type="range" min="0" max="1" step="0.01" value="0" aria-label="Степень разнесения модели">
+                    <output id="explodePercent">0%</output>
+                    <button id="lineupBtn" class="model-viewer__tool-button" type="button" title="Разложить детали модели в один ряд" aria-pressed="false">В ряд</button>
                 </div>
+                <button id="toggleSectionPanel" class="model-viewer__tool-button" type="button" aria-expanded="false">Сечение</button>
             </div>
-        </div>
+        </footer>
 
-        <!-- Контейнер для 3D -->
-        <div id="viewerContainer" style="width: 100%; height: 100%;"></div>
-
-        <!-- Индикатор загрузки -->
-        <div id="loadingIndicator" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; text-align: center; display: none; z-index: 10002;">
-            <div class="spinner"></div>
-            <div style="margin-top: 15px; font-size: clamp(14px, 4vw, 16px);">Загрузка 3D модели...</div>
-        </div>
-    </div>
-
-    <!-- Подключение 3D просмотрщика -->
-
-
-    <!-- Скрипт для галереи изображений с поддержкой клавиатуры -->
+        <div class="model-viewer__hint">Перетаскивайте модель для поворота · Колесо мыши — масштаб · Esc — закрыть</div>
+    </section>
