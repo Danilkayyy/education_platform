@@ -144,18 +144,14 @@ def prewarm_textbook_cache(max_pages: int = 25):
 
     page_limit = max(1, min(int(max_pages), 100))
     pages = list(range(1, min(5, total_pages, page_limit) + 1))
-    known_pages = set(pages)
-    bookmarks = Equipment.objects.filter(
-        is_active=True,
-        bookmark_page__gte=1,
-        bookmark_page__lte=total_pages,
-    ).order_by('bookmark_page').values_list('bookmark_page', flat=True)
-    for page_number in bookmarks.iterator():
-        if page_number not in known_pages:
-            pages.append(page_number)
-            known_pages.add(page_number)
-        if len(pages) >= page_limit:
-            break
+    remaining = page_limit - len(pages)
+    if remaining:
+        bookmarks = Equipment.objects.filter(
+            is_active=True,
+            bookmark_page__gt=pages[-1],
+            bookmark_page__lte=total_pages,
+        ).order_by('bookmark_page').values_list('bookmark_page', flat=True).distinct()
+        pages.extend(bookmarks[:remaining])
 
     for page_number in pages:
         get_cached_page_path(page_number)
