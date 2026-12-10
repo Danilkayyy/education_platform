@@ -588,13 +588,14 @@ class AIChatService:
 
             if response.status_code != 200:
                 logger.error("GigaChat error %s", response.status_code)
-                return f"Ошибка GigaChat: {response.status_code}"
+                return ""
 
             result = response.json()
-            return result["choices"][0]["message"]["content"]
+            content = result["choices"][0]["message"]["content"]
+            return content.strip() if isinstance(content, str) else ""
         except Exception as exc:
             logger.error("GigaChat request failed (%s)", type(exc).__name__)
-            return "Сервис временно недоступен. Попробуйте позже."
+            return ""
 
     async def ask(
         self, user_id: str, question: str, timings: Optional[Dict[str, float]] = None
@@ -630,10 +631,15 @@ class AIChatService:
                 timings["context"] = (time.perf_counter() - stage_started) * 1000
             stage_started = time.perf_counter()
             answer = await self._gigachat_request(prompt)
+            grounded_answer = self._render_grounded_answer(answer, context_results)
+            if answer and context_results and not grounded_answer:
+                retry_prompt = self._make_prompt(question, context, [])
+                retry_prompt += "\nДай краткий вывод и укажи для него номер фрагмента в квадратных скобках."
+                answer = await self._gigachat_request(retry_prompt)
+                grounded_answer = self._render_grounded_answer(answer, context_results)
             if timings is not None:
                 timings["generation"] = (time.perf_counter() - stage_started) * 1000
 
-            grounded_answer = self._render_grounded_answer(answer, context_results)
             answer = grounded_answer or self._fallback_answer_from_results(
                 context_results or search_results
             )
