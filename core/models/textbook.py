@@ -60,6 +60,7 @@ class Textbook(models.Model):
         active = " (активен)" if self.is_active else ""
         return f"{self.title}{active} - {self.uploaded_at.strftime('%d.%m.%Y')}"
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         previous = None
         if self.pk:
