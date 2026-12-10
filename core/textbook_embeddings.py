@@ -1,6 +1,7 @@
 import json
 import re
 import shutil
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -9,11 +10,14 @@ import fitz
 from django.conf import settings
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 from langchain_huggingface import HuggingFaceEmbeddings
 from pypdf import PdfReader
 
 
 DEFAULT_EMBEDDING_MODEL = "intfloat/multilingual-e5-base"
+PASSAGE_PREFIX = "passage: "
+QUERY_PREFIX = "query: "
 
 IPA_TO_CYRILLIC = {
     570: "А",
@@ -331,10 +335,13 @@ def parse_pdf(pdf_path: Path) -> Tuple[List[ParsedPage], Dict[str, Any]]:
         if not chapter and not section and not subsection:
             chapter, section, subsection = _extract_structure(title)
 
-        if chapter:
+        if chapter and chapter != current_chapter:
             current_chapter = chapter
-        if section:
+            current_section = None
+            current_subsection = None
+        if section and section != current_section:
             current_section = section
+            current_subsection = None
         if subsection:
             current_subsection = subsection
 
@@ -423,12 +430,38 @@ def build_documents(
     return documents
 
 
-def _get_embeddings(model_name: str = DEFAULT_EMBEDDING_MODEL) -> HuggingFaceEmbeddings:
-    return HuggingFaceEmbeddings(
-        model_name=model_name,
-        model_kwargs={"device": "cpu"},
-        encode_kwargs={"normalize_embeddings": True},
-    )
+class E5Embeddings(Embeddings):
+    """Apply the distinct E5 prefixes required for document and query vectors."""
+
+    def __init__(self, model_name: str = DEFAULT_EMBEDDING_MODEL):
+        self._encoder = HuggingFaceEmbeddings(
+            model_name=model_name,
+            model_kwargs={"device": "cpu"},
+            encode_kwargs={"normalize_embeddings": True},
+        )
+
+    @staticmethod
+    def _with_prefix(text: str, prefix: str) -> str:
+        text = (text or "").strip()
+        return text if text.startswith(prefix) else prefix + text
+
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        return self._encoder.embed_documents(
+            [self._with_prefix(text, PASSAGE_PREFIX) for text in texts]
+        )
+
+    def embed_query(self, text: str) -> List[float]:
+        return self._encoder.embed_query(self._with_prefix(text, QUERY_PREFIX))
+
+    def embed_queries(self, texts: List[str]) -> List[List[float]]:
+        """Batch query encoding for evaluation and vector stores that support it."""
+        return self._encoder.embed_documents(
+            [self._with_prefix(text, QUERY_PREFIX) for text in texts]
+        )
+
+
+def _get_embeddings(model_name: str = DEFAULT_EMBEDDING_MODEL) -> E5Embeddings:
+    return E5Embeddings(model_name=model_name)
 
 
 def rebuild_chroma(
@@ -437,17 +470,56 @@ def rebuild_chroma(
     model_name: str = DEFAULT_EMBEDDING_MODEL,
     collection_name: str = "textbook",
 ) -> int:
-    if persist_directory.exists():
-        shutil.rmtree(persist_directory)
-    persist_directory.mkdir(parents=True, exist_ok=True)
-
-    db = Chroma.from_documents(
-        documents=documents,
-        embedding=_get_embeddings(model_name),
-        persist_directory=str(persist_directory),
-        collection_name=collection_name,
+    persist_directory = Path(persist_directory)
+    persist_directory.parent.mkdir(parents=True, exist_ok=True)
+    staging_directory = persist_directory.with_name(
+        f".{persist_directory.name}.staging-{uuid.uuid4().hex}"
     )
-    return db._collection.count()
+    previous_directory = persist_directory.with_name(
+        f"{persist_directory.name}.previous-{uuid.uuid4().hex[:8]}"
+    )
+
+    try:
+        staging_directory.mkdir(parents=True, exist_ok=False)
+        db = Chroma.from_documents(
+            documents=documents,
+            embedding=_get_embeddings(model_name),
+            persist_directory=str(staging_directory),
+            collection_name=collection_name,
+        )
+        vector_count = db._collection.count()
+        if vector_count != len(documents) or vector_count == 0:
+            raise RuntimeError(
+                f"The staging index contains {vector_count} vectors for {len(documents)} chunks"
+            )
+        (staging_directory / "rag_manifest.json").write_text(
+            json.dumps(
+                {
+                    "embedding_model": model_name,
+                    "document_prefix": PASSAGE_PREFIX,
+                    "query_prefix": QUERY_PREFIX,
+                    "collection": collection_name,
+                    "vectors": vector_count,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        del db
+
+        if persist_directory.exists():
+            persist_directory.replace(previous_directory)
+        try:
+            staging_directory.replace(persist_directory)
+        except Exception:
+            if previous_directory.exists() and not persist_directory.exists():
+                previous_directory.replace(persist_directory)
+            raise
+        return vector_count
+    finally:
+        if staging_directory.exists():
+            shutil.rmtree(staging_directory, ignore_errors=True)
 
 
 def save_toc_metadata(toc_metadata: Dict[str, Any], output_path: Path) -> None:

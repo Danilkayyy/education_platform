@@ -27,6 +27,7 @@ import asyncio
 from urllib.parse import quote
 
 from .ai_queue import release_ai_slot, reserve_ai_slot
+from .rag_navigation import requested_page_number
 from .tasks import run_ai_job
 
 logger = logging.getLogger(__name__)
@@ -376,6 +377,17 @@ def ai_ask(request):
         return JsonResponse({'error': 'A question is required'}, status=400)
     if len(question) > 2000:
         return JsonResponse({'error': 'Question is too long'}, status=413)
+
+    page = requested_page_number(question)
+    if page is not None:
+        page_count = get_pdf_page_count()
+        if page_count < 1:
+            return JsonResponse({'error': 'Учебник временно недоступен.'}, status=503)
+        if not 1 <= page <= page_count:
+            return JsonResponse(
+                {'error': f'Укажите страницу от 1 до {page_count}.'}, status=400,
+            )
+        return JsonResponse({'answer': f'Открываю страницу {page}.'})
 
     # Keep an unconfigured local checkout usable; production always uses Celery.
     if settings.DEBUG and not settings.REDIS_URL:

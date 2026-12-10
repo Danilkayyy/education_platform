@@ -1,0 +1,139 @@
+"""Lightweight lexical retrieval helpers for the textbook RAG pipeline."""
+
+import hashlib
+import math
+import re
+from collections import Counter, defaultdict
+from typing import Dict, Iterable, List, Optional
+
+
+_TOKEN_RE = re.compile(r"[a-zа-яё0-9]+(?:[./-][a-zа-яё0-9]+)*", re.IGNORECASE)
+_STOPWORDS = frozenset(
+    "в во на с со к ко у о об от до по из за для при про под над и а но или да что "
+    "как это этот эта эти тот та те он она они мы вы я ты его ее их мне вам нас "
+    "был была было были быть есть можно нужно такой такая такие которые который "
+    "какие какой какая каких между через после перед также где когда ли же бы"
+    .split()
+)
+
+
+def document_key(text: str, metadata: Optional[Dict] = None) -> str:
+    """Return the same stable identity for a Chroma and a lexical-search result."""
+    metadata = metadata or {}
+    chunk_index = metadata.get("chunk_index")
+    if chunk_index is not None:
+        parts = (
+            metadata.get("page"),
+            metadata.get("chapter"),
+            metadata.get("section"),
+            chunk_index,
+        )
+        return "index:" + "|".join(_stable_part(value) for value in parts)
+    digest = hashlib.sha256((text or "").encode("utf-8")).hexdigest()
+    return "content:" + digest
+
+
+def _stable_part(value) -> str:
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return "" if value is None else str(value)
+
+
+def _tokens(text: str) -> List[str]:
+    normalized = (text or "").lower().replace("ё", "е")
+    return [
+        token
+        for token in _TOKEN_RE.findall(normalized)
+        if len(token) > 1 and token not in _STOPWORDS
+    ]
+
+
+class BM25Index:
+    """In-memory BM25 index sized for the textbook corpus (a few thousand chunks)."""
+
+    def __init__(self, documents: Iterable[Dict], k1: float = 1.5, b: float = 0.75):
+        self.k1 = k1
+        self.b = b
+        self.documents = {}
+        self.postings = defaultdict(list)
+        self.document_frequencies = Counter()
+        self.lengths = []
+
+        for document in documents:
+            text = document.get("text") or ""
+            metadata = document.get("metadata") or {}
+            # Headings and section identifiers help exact-topic queries without
+            # changing the source text sent to the language model.
+            heading = " ".join(
+                str(metadata.get(field) or "")
+                for field in ("title", "chapter", "section", "subsection")
+            )
+            key = document.get("key") or document_key(text, metadata)
+            terms = _tokens(f"{text} {heading}")
+            frequencies = Counter(terms)
+            index = len(self.lengths)
+            self.documents[key] = {
+                "key": key,
+                "text": text,
+                "metadata": metadata,
+            }
+            self.lengths.append(len(terms))
+            for term, frequency in frequencies.items():
+                self.document_frequencies[term] += 1
+                self.postings[term].append((index, frequency, key))
+
+        self.count = len(self.lengths)
+        self.average_length = sum(self.lengths) / max(self.count, 1)
+
+    @classmethod
+    def from_collection(cls, collection) -> "BM25Index":
+        return cls.from_payload(collection.get(include=["documents", "metadatas"]))
+
+    @classmethod
+    def from_payload(cls, payload: Dict) -> "BM25Index":
+        documents = []
+        for key, text, metadata in zip(
+            payload.get("ids", []),
+            payload.get("documents", []),
+            payload.get("metadatas", []),
+        ):
+            text = text or ""
+            metadata = metadata or {}
+            documents.append(
+                {
+                    "key": document_key(text, metadata),
+                    "text": text,
+                    "metadata": metadata,
+                }
+            )
+        return cls(documents)
+
+    def search(self, query: str, k: int = 50) -> List[Dict]:
+        if not self.count or k <= 0:
+            return []
+
+        scores = defaultdict(float)
+        for term in _tokens(query):
+            frequency = self.document_frequencies.get(term, 0)
+            if not frequency:
+                continue
+            inverse_document_frequency = math.log(
+                1.0 + (self.count - frequency + 0.5) / (frequency + 0.5)
+            )
+            for index, term_frequency, key in self.postings[term]:
+                length_normalizer = 1.0 - self.b + self.b * self.lengths[index] / max(
+                    self.average_length, 1.0
+                )
+                denominator = term_frequency + self.k1 * length_normalizer
+                scores[key] += (
+                    inverse_document_frequency
+                    * term_frequency
+                    * (self.k1 + 1.0)
+                    / denominator
+                )
+
+        ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:k]
+        return [
+            {**self.documents[key], "score": score}
+            for key, score in ranked
+        ]

@@ -13,12 +13,30 @@ import fitz
 import httpx
 from django.conf import settings
 from langchain_chroma import Chroma
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
-from langchain_huggingface import HuggingFaceEmbeddings
 
-from .textbook_embeddings import DEFAULT_EMBEDDING_MODEL, _clean_text
+from .rag_retrieval import BM25Index, document_key
+from .rag_reranker import rerank_results
+from .textbook_embeddings import _clean_text, _get_embeddings
 
 logger = logging.getLogger(__name__)
+
+# These values were selected on the fixed 40-question textbook benchmark.
+RRF_RANK_CONSTANT = 3
+AI_LEXICAL_RRF_WEIGHT = 0.75
+AI_DENSE_SEARCH_CANDIDATES = 50
+AI_LEXICAL_SEARCH_CANDIDATES = 50
+AI_CONTEXT_MAX_RESULTS = 7
+AI_CONTEXT_MAX_CHARS = 8000
+AI_CONTEXT_RESULT_MAX_CHARS = 1000
+AI_CONTEXT_PAGE_WEIGHT = 0.10
+AI_CONTEXT_SECTION_WEIGHT = 0.05
+
+_SOURCE_REFERENCE = re.compile(r"\[(\d+)\]")
+_PAGE_REFERENCE = re.compile(
+    r"(?<!\w)(?:стр(?:аниц[а-яё]*)?\.?|с\.|page|pg\.?)\s*\d", re.IGNORECASE
+)
 
 AUTH_KEY = os.environ.get("GIGACHAT_AUTH_KEY", "").strip()
 GIGACHAT_CA_BUNDLE = os.environ.get("GIGACHAT_CA_BUNDLE", "").strip()
@@ -36,6 +54,7 @@ class AIChatService:
         self.user_histories: Dict[str, List] = {}
         self.db = None
         self.retriever = None
+        self.bm25 = None
         self.toc_entries: List[Dict] = []
         self._token_locks = weakref.WeakKeyDictionary()
         self._status_cache = None
@@ -54,24 +73,31 @@ class AIChatService:
         return lock
 
     def _load_chroma(self) -> None:
+        self._dense_documents = None
         try:
             if not os.path.exists(self.chroma_dir):
                 logger.warning("Chroma directory not found: %s", self.chroma_dir)
                 return
 
-            embedding = HuggingFaceEmbeddings(
-                model_name=DEFAULT_EMBEDDING_MODEL,
-                model_kwargs={"device": "cpu"},
-                encode_kwargs={"normalize_embeddings": True},
-            )
-
+            embedding = _get_embeddings()
             self.db = Chroma(
                 persist_directory=self.chroma_dir,
                 embedding_function=embedding,
                 collection_name="textbook",
             )
             self.retriever = self.db.as_retriever(search_kwargs={"k": 10})
+            payload = self.db._collection.get(include=["documents", "metadatas"])
+            self.bm25 = BM25Index.from_payload(payload)
+            documents = {
+                doc_id: Document(id=doc_id, page_content=text, metadata=metadata or {})
+                for doc_id, text, metadata in zip(
+                    payload["ids"], payload["documents"], payload["metadatas"], strict=True
+                )
+                if text is not None
+            }
+            self._dense_documents = (self.db, embedding, documents)
             logger.info("Chroma loaded, vectors: %s", self.db._collection.count())
+            logger.info("BM25 loaded, documents: %s", self.bm25.count)
         except Exception as exc:
             logger.error("Error loading Chroma: %s", exc)
 
@@ -109,6 +135,7 @@ class AIChatService:
     def reload_chroma(self) -> None:
         self.db = None
         self.retriever = None
+        self.bm25 = None
         self._load_chroma()
         self._load_toc()
         with self._status_cache_lock:
@@ -201,70 +228,167 @@ class AIChatService:
 
     def _query_variants(self, query: str) -> List[str]:
         query = query.strip()
-        variants = [query]
+        return [query] if query else []
 
-        simplified = query.lower()
-        simplified = re.sub(r"[?!.:,;]+", " ", simplified)
-        simplified = re.sub(
-            r"\b(что такое|что значит|расскажи про|объясни|покажи|открой|сколько|в учебнике|пожалуйста)\b",
-            " ",
-            simplified,
+    def _similarity_search(self, query: str, k: int) -> List[Document]:
+        store = self.db
+        cached = getattr(self, "_dense_documents", None)
+        if cached is None or cached[0] is not store:
+            return store.similarity_search(query, k=k)
+
+        _, embedding, documents = cached
+        query_vector = embedding.embed_query(query)
+        result = store._collection.query(
+            query_embeddings=[query_vector], n_results=k, include=[]
         )
-        simplified = re.sub(r"\s+", " ", simplified).strip()
-        if simplified and simplified not in variants:
-            variants.append(simplified)
-
-        alias_map = {
-            "адсорбер": ["адсорбер", "адсорбция", "адсорберы", "абсорбер", "абсорбция", "адсорб"],
-            "абсорбер": ["абсорбер", "абсорбция", "адсорбер", "адсорбция"],
-            "первая глава": ["глава 1", "1.1", "первая глава"],
-        }
-
-        for key, alias_variants in alias_map.items():
-            if key in simplified:
-                for variant in alias_variants:
-                    if variant not in variants:
-                        variants.append(variant)
-
-        return variants
+        try:
+            return [documents[doc_id] for doc_id in result["ids"][0]]
+        except KeyError:
+            # A newly inserted ID may not be in the snapshot yet.
+            return store.similarity_search_by_vector(query_vector, k=k)
 
     def _search(self, query: str, k: int = 10) -> List[Dict]:
         if not self.db:
             return []
 
-        collected = []
-        seen = set()
+        ranked = {}
+        first_seen = 0
+
+        def add_result(
+            text: str,
+            source_metadata: Optional[Dict],
+            rank: int,
+            weight: float = 1.0,
+        ) -> None:
+            nonlocal first_seen
+            text = (text or "").strip()
+            metadata = self._extract_metadata_from_chunk(text, source_metadata)
+            key = document_key(text, source_metadata or metadata)
+            result = ranked.get(key)
+            if result is None:
+                result = {
+                    "text": text,
+                    "page": metadata["page"],
+                    "chapter": metadata["chapter"],
+                    "section": metadata["section"],
+                    "subsection": metadata["subsection"],
+                    "title": metadata["title"],
+                    "_rrf_score": 0.0,
+                    "_first_seen": first_seen,
+                }
+                ranked[key] = result
+                first_seen += 1
+            result["_rrf_score"] += weight / (RRF_RANK_CONSTANT + rank)
+
         try:
             for variant in self._query_variants(query):
-                docs = self.db.similarity_search(variant, k=k)
-                for doc in docs:
-                    metadata = self._extract_metadata_from_chunk(doc.page_content, doc.metadata)
-                    key = (
-                        metadata["page"],
-                        metadata["chapter"],
-                        metadata["section"],
-                        doc.metadata.get("chunk_index"),
-                    )
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    collected.append(
-                        {
-                            "text": doc.page_content.strip(),
-                            "page": metadata["page"],
-                            "chapter": metadata["chapter"],
-                            "section": metadata["section"],
-                            "subsection": metadata["subsection"],
-                            "title": metadata["title"],
-                        }
-                    )
-                    if len(collected) >= k:
-                        return collected
+                docs = self._similarity_search(
+                    variant,
+                    k=max(AI_DENSE_SEARCH_CANDIDATES, k),
+                )
+                for rank, doc in enumerate(docs, start=1):
+                    add_result(doc.page_content, doc.metadata, rank)
 
-            return collected
+                if self.bm25:
+                    lexical_results = self.bm25.search(
+                        variant,
+                        k=max(AI_LEXICAL_SEARCH_CANDIDATES, k),
+                    )
+                    for rank, result in enumerate(lexical_results, start=1):
+                        add_result(
+                            result["text"],
+                            result["metadata"],
+                            rank,
+                            weight=AI_LEXICAL_RRF_WEIGHT,
+                        )
+
+            ordered = sorted(
+                ranked.values(),
+                key=lambda result: (-result["_rrf_score"], result["_first_seen"]),
+            )
+            return rerank_results(query, ordered[: max(k * 5, AI_CONTEXT_MAX_RESULTS)])
         except Exception as exc:
             logger.error("Search error: %s", exc)
             return []
+
+    def _format_search_result_header(self, result: Dict, index: int) -> str:
+        parts = []
+        citation = self._build_citation(result)
+        if citation:
+            parts.append(citation)
+        if self._is_readable_title(result["title"]):
+            parts.append(result["title"])
+
+        return f"[{index}] {' | '.join(parts)}" if parts else f"[{index}] фрагмент учебника"
+
+    def _select_context_results(
+        self,
+        results: List[Dict],
+        max_results: int = AI_CONTEXT_MAX_RESULTS,
+        max_chars: int = AI_CONTEXT_MAX_CHARS,
+    ) -> List[Dict]:
+        """Greedily balance RRF relevance and page coverage under the prompt budget."""
+        if not results or max_results <= 0 or max_chars <= 0:
+            return []
+
+        max_score = max((float(result.get("_rrf_score", 0.0)) for result in results), default=0.0)
+        selected = []
+        selected_pages = set()
+        selected_sections = set()
+        remaining_chars = max_chars
+        remaining = list(enumerate(results))
+
+        while remaining and len(selected) < max_results:
+            best_position = None
+            best_priority = None
+            best_result = None
+
+            for position, (source_index, result) in enumerate(remaining):
+                text = (result.get("text") or "")[:AI_CONTEXT_RESULT_MAX_CHARS]
+                header = self._format_search_result_header(result, len(selected) + 1)
+                separator_chars = len("\n\n---\n\n") if selected else 0
+                cost = len(header) + 1 + len(text) + separator_chars
+                if cost > remaining_chars:
+                    continue
+
+                score = float(result.get("_rrf_score", 0.0))
+                relevance = score / max_score if max_score > 0 else 1.0 / (source_index + 1)
+                page = result.get("page")
+                section = (result.get("chapter"), result.get("section"))
+                page_bonus = AI_CONTEXT_PAGE_WEIGHT if page is not None and page not in selected_pages else 0.0
+                section_bonus = (
+                    AI_CONTEXT_SECTION_WEIGHT
+                    if section[1] is not None and section not in selected_sections
+                    else 0.0
+                )
+                priority = (
+                    (relevance + page_bonus + section_bonus) / max(cost, 1),
+                    relevance,
+                    -source_index,
+                )
+                if best_priority is None or priority > best_priority:
+                    best_position = position
+                    best_priority = priority
+                    best_result = (result, text, cost, page, section)
+
+            if best_position is None:
+                break
+
+            result, text, cost, page, section = best_result
+            selected_item = dict(result)
+            selected_item["text"] = text
+            selected.append(selected_item)
+            remaining_chars -= cost
+            if page is not None:
+                selected_pages.add(page)
+            if section[1] is not None:
+                selected_sections.add(section)
+            remaining.pop(best_position)
+
+        return sorted(
+            selected,
+            key=lambda result: (-float(result.get("_rrf_score", 0.0)), result.get("_first_seen", 0)),
+        )
 
     def _format_search_results(self, results: List[Dict], max_results: int = 5) -> str:
         if not results:
@@ -272,17 +396,24 @@ class AIChatService:
 
         formatted = []
         for index, result in enumerate(results[:max_results], start=1):
-            parts = []
-            citation = self._build_citation(result)
-            if citation:
-                parts.append(citation)
-            if self._is_readable_title(result["title"]):
-                parts.append(result["title"])
-
-            header = f"[{index}] {' | '.join(parts)}" if parts else f"[{index}] фрагмент учебника"
-            formatted.append(f"{header}\n{result['text'][:1000]}")
+            header = self._format_search_result_header(result, index)
+            formatted.append(f"{header}\n{result['text'][:AI_CONTEXT_RESULT_MAX_CHARS]}")
 
         return "\n\n---\n\n".join(formatted)
+
+    def _render_grounded_answer(self, answer: str, context_results: List[Dict]) -> str:
+        """Resolve only source IDs present in the prompt to real PDF pages."""
+        references = _SOURCE_REFERENCE.findall(answer)
+        if not references or _PAGE_REFERENCE.search(answer):
+            return ""
+        citations = {
+            str(index): self._build_citation(result)
+            for index, result in enumerate(context_results, start=1)
+            if result.get("page") is not None
+        }
+        if any(not citations.get(reference) for reference in references):
+            return ""
+        return _SOURCE_REFERENCE.sub(lambda match: f"({citations[match.group(1)]})", answer)
 
     def _fallback_answer_from_results(self, results: List[Dict]) -> str:
         citations = []
@@ -358,7 +489,7 @@ class AIChatService:
 
 ПРАВИЛА:
 1. Отвечай только на основе предоставленного контекста.
-2. После каждого ключевого утверждения указывай источник в формате: (глава X, раздел Y, стр. Z). Если раздела нет, укажи только доступные данные.
+2. После каждого ключевого утверждения поставь номер фрагмента из контекста в квадратных скобках, например [1]. Указывай только показанные номера фрагментов. Не пиши номера страниц, глав или ссылки самостоятельно.
 3. Если информации недостаточно, скажи: "Информация не найдена в учебнике".
 4. Не выдумывай факты и не используй внешние знания.
 5. Отвечай кратко, ясно и на русском языке.
@@ -453,7 +584,9 @@ class AIChatService:
             logger.error("GigaChat request failed (%s)", type(exc).__name__)
             return "Сервис временно недоступен. Попробуйте позже."
 
-    async def ask(self, user_id: str, question: str) -> str:
+    async def ask(
+        self, user_id: str, question: str, timings: Optional[Dict[str, float]] = None
+    ) -> str:
         direct_answer = self._handle_navigation_query(question)
         if direct_answer:
             return direct_answer
@@ -466,16 +599,32 @@ class AIChatService:
         history = self.user_histories[user_id]
 
         try:
+            stage_started = time.perf_counter()
             search_results = self._search(question, k=10)
+            if timings is not None:
+                timings["search"] = (time.perf_counter() - stage_started) * 1000
             if not search_results:
                 return "Информация по вашему вопросу не найдена в учебнике."
 
-            context = self._format_search_results(search_results, max_results=7)
+            stage_started = time.perf_counter()
+            context_results = self._select_context_results(
+                search_results,
+                max_results=AI_CONTEXT_MAX_RESULTS,
+                max_chars=AI_CONTEXT_MAX_CHARS,
+            )
+            context = self._format_search_results(context_results, max_results=AI_CONTEXT_MAX_RESULTS)
             prompt = self._make_prompt(question, context, history)
+            if timings is not None:
+                timings["context"] = (time.perf_counter() - stage_started) * 1000
+            stage_started = time.perf_counter()
             answer = await self._gigachat_request(prompt)
+            if timings is not None:
+                timings["generation"] = (time.perf_counter() - stage_started) * 1000
 
-            if "Информация не найдена в учебнике" in answer and search_results:
-                answer = self._fallback_answer_from_results(search_results)
+            grounded_answer = self._render_grounded_answer(answer, context_results)
+            answer = grounded_answer or self._fallback_answer_from_results(
+                context_results or search_results
+            )
 
             history.append(HumanMessage(content=question))
             history.append(AIMessage(content=answer))
