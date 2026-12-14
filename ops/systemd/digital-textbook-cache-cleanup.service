@@ -1,20 +1,17 @@
 [Unit]
-Description=Clean obsolete private textbook page caches
+Description=Clean obsolete textbook page caches in the deployed Docker image
+After=docker.service
+Requires=docker.service
 
 [Service]
 Type=oneshot
-User=obuhov
-Group=www-data
-WorkingDirectory=/home/obuhov/backend
-EnvironmentFile=/etc/digital-textbook.env
-EnvironmentFile=/etc/digital-textbook-db.env
-Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/obuhov/backend/venv/bin/python manage.py cleanup_textbook_cache --max-bytes=5368709120
-UMask=0007
+User=root
+WorkingDirectory=/home/obuhov/workspaces/education-platform-live-pdf-lock-20261214
+ExecStart=/usr/bin/docker compose --project-name digital-textbook-server --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f /home/obuhov/workspaces/education-platform-live-pdf-lock-20261214/compose.server.yaml run --rm --no-deps web python manage.py cleanup_textbook_cache --max-bytes=5368709120
+UMask=0077
 ProtectSystem=strict
-ReadOnlyPaths=/home/obuhov/backend/media
-ReadWritePaths=/home/obuhov/backend/private-cache/textbook-pages
+ProtectHome=read-only
 PrivateTmp=true
 NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 TimeoutStartSec=10m
-
