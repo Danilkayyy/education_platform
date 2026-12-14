@@ -509,11 +509,13 @@ class AIChatService:
     def _fallback_answer_from_results(
         self, results: List[Dict], question: str = ""
     ) -> str:
+        """Return verified textbook pages when Qwen cannot produce a grounded answer."""
+        stopwords = {
+            "что", "такое", "как", "это", "этот", "эта", "эти", "для",
+            "при", "над", "под", "или", "чтобы", "собой", "представляет",
+        }
+
         def normalize_terms(text: str) -> set:
-            stopwords = {
-                "что", "такое", "как", "это", "этот", "эта", "эти", "для",
-                "при", "над", "под", "или", "чтобы", "собой", "представляет",
-            }
             tokens = re.findall(
                 r"[a-zа-яё0-9]+", (text or "").lower().replace("ё", "е")
             )
@@ -524,84 +526,38 @@ class AIChatService:
             }
 
         query_terms = normalize_terms(question)
-        visual_question = bool(
-            re.search(r"\b(?:рис(?:унок)?|схем[аы]?|черт[её]ж|график)\b", question, re.I)
-        )
-        caption_pattern = re.compile(
-            r"(?:^(?:схем[аы]?|рис(?:унок)?|иллюстраци\w*|черт[её]ж|график)\b"
-            r"|\b(?:показан[аыо]?|изображен[аыо]?|представлен[аыо]?|"
-            r"приведен[аыо]?)\s+(?:на\s+)?(?:рис(?:унок)?|схем[аы]?)\b)",
-            re.IGNORECASE,
-        )
-        explanatory_verb = re.compile(
-            r"\b(?:явля\w*|представля\w*|относ\w*|служ\w*|состо\w*|"
-            r"предназнач\w*|использ\w*|применя\w*|обеспеч\w*|работа\w*|"
-            r"враща\w*|поступа\w*|происход\w*|пода\w*|измельча\w*|"
-            r"содерж\w*|дел\w*|устанавлива\w*)\b",
-            re.IGNORECASE,
-        )
-        best = None
-        for result_index, result in enumerate(results[:5]):
-            text = re.sub(r"\s+", " ", str(result.get("text") or "")).strip()
-            text = re.sub(r"^<?\s*\d{1,4}\s*", "", text)
-            title = str(result.get("title") or "").strip()
-            if title:
-                without_title = re.sub(
-                    rf"^{re.escape(title)}(?:\s*[:—–-]\s*|\s+)?",
-                    "",
-                    text,
-                    flags=re.IGNORECASE,
-                ).strip()
-                if without_title != text and caption_pattern.search(without_title):
-                    text = without_title
-            text = re.sub(r"\[(?:СТР|ГЛ|РЗД|ПДР):[^]]+\]", " ", text)
-            sentences = [
-                sentence.strip(" \t\r\n-•")
-                for sentence in re.split(r"(?<=[.!?])\s+", text)
-                if sentence.strip(" \t\r\n-•")
-            ] or [text]
-            for sentence_index, sentence in enumerate(sentences):
-                if len(sentence) < 35 and not re.search(r"[.!?;]", sentence):
-                    continue
-                if not visual_question and caption_pattern.search(sentence):
-                    continue
-                overlap = len(query_terms & normalize_terms(sentence))
-                if query_terms and overlap == 0:
-                    continue
-                has_explanation = bool(explanatory_verb.search(sentence))
-                score = (
+        ranked = []
+        for index, result in enumerate(results):
+            searchable_text = " ".join(
+                str(result.get(field) or "") for field in ("title", "text")
+            )
+            overlap = len(query_terms & normalize_terms(searchable_text))
+            ranked.append(
+                (
                     overlap,
-                    int(has_explanation),
                     float(result.get("_rrf_score", 0.0)),
-                    -result_index,
-                    -sentence_index,
+                    -index,
+                    result,
                 )
-                if best is None or score > best[0]:
-                    best = (score, result, sentence)
-
-        if best:
-            _, result, excerpt = best
-            if len(excerpt) > 420:
-                excerpt = excerpt[:417].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
-            punctuation = "" if excerpt.endswith((".", "!", "?")) else "."
-            citation = self._build_citation(result)
-            answer = f"В учебнике сказано: «{excerpt}»{punctuation}"
-            source = f" Источник: {citation}." if citation else ""
-            return f"{answer}{source}"
+            )
 
         citations = []
-        for result in results[:3]:
+        best_overlap = max((item[0] for item in ranked), default=0)
+        for overlap, _, _, result in sorted(ranked, reverse=True):
+            if query_terms and overlap < best_overlap:
+                continue
             citation = self._build_citation(result)
             if citation and citation not in citations:
                 citations.append(citation)
+            if len(citations) == 3:
+                break
 
         if not citations:
-            return "Информация по вопросу не найдена в учебнике."
+            return "Не удалось сформировать связный ответ по учебнику. Попробуйте переформулировать вопрос."
 
-        joined = "; ".join(citations)
         return (
-            "В доступных фрагментах не нашлось связного пояснения. "
-            f"Проверьте разделы: {joined}."
+            "Не удалось сформировать связный ответ по найденным фрагментам. "
+            f"Проверьте подходящие страницы: {'; '.join(citations)}."
         )
 
     def _chapter_entries(self) -> List[Dict]:
@@ -666,7 +622,7 @@ class AIChatService:
 3. Если информации недостаточно, скажи: "Информация не найдена в учебнике".
 4. Не выдумывай факты и не используй внешние знания.
 5. Отвечай кратко, ясно и на русском языке. В определении сохраняй тип среды и поглотителя как в источнике.
-6. Формулируй ответ естественно, а не как набор OCR-фрагментов. Для определения дай 1–2 связных предложения; для принципа работы — короткие шаги с новой строки; для устройства — перечисли только подтверждённые узлы. Не добавляй заголовки, если вопрос простой.
+6. Формулируй ответ естественно, а не как набор OCR-фрагментов. Для определения дай 1–2 связных предложения; для принципа работы — короткие шаги с новой строки; для устройства — перечисли только подтверждённые узлы. Не добавляй заголовки, если вопрос простой. Не цитируй фрагменты дословно: объясняй своими словами и ставь ссылку [n] на источник.
 7. Не используй заголовки разделов, номера страниц и подписи к рисункам как описание оборудования. Если контекст содержит только подпись или заголовок, опирайся на поясняющий текст из других фрагментов либо честно сообщи, что сведений недостаточно.
 
 {history_block}КОНТЕКСТ ИЗ УЧЕБНИКА:
@@ -733,7 +689,7 @@ class AIChatService:
             grounded_answer = self._render_grounded_answer(answer, context_results)
             if answer and context_results and not grounded_answer:
                 retry_prompt = self._make_prompt(question, context, [])
-                retry_prompt += "\nДай краткий вывод и укажи для него номер фрагмента в квадратных скобках."
+                retry_prompt += "\nСформулируй связный ответ своими словами. Не копируй фрагменты дословно. В конце каждого ключевого утверждения поставь номер подтверждающего фрагмента в квадратных скобках, например [1]."
                 answer = await self._qwen_request(retry_prompt)
                 grounded_answer = self._render_grounded_answer(answer, context_results)
             if timings is not None:

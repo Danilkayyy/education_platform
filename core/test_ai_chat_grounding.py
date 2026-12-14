@@ -9,7 +9,7 @@ from .ai_chat import AIChatService
 
 
 class GroundedAnswerTests(unittest.TestCase):
-    def test_fallback_returns_relevant_text_instead_of_only_page_links(self):
+    def test_fallback_returns_relevant_page_links_without_inventing_answer(self):
         service = AIChatService.__new__(AIChatService)
         results = [
             {
@@ -33,9 +33,9 @@ class GroundedAnswerTests(unittest.TestCase):
             results, "принцип работы барабанной мельницы"
         )
 
-        self.assertIn("Барабанная мельница представляет собой", answer)
         self.assertIn("стр. 254", answer)
         self.assertNotIn("стр. 841", answer)
+        self.assertNotIn("Барабанная мельница представляет собой", answer)
 
     def setUp(self):
         self.service = AIChatService.__new__(AIChatService)
@@ -68,8 +68,8 @@ class GroundedAnswerTests(unittest.TestCase):
             results, "барабанная мельница"
         )
 
-        self.assertIn("В учебнике сказано:", answer)
-        self.assertIn("относятся к машинам ударно-истирающего действия", answer)
+        self.assertNotIn("В учебнике сказано:", answer)
+        self.assertIn("стр. 255", answer)
         self.assertIn("стр. 254", answer)
         self.assertNotIn("Схема процесса", answer)
 
@@ -81,6 +81,7 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertIn("короткие шаги с новой строки", prompt)
         self.assertIn("подписи к рисункам", prompt)
         self.assertIn("поясняющий текст из других фрагментов", prompt)
+        self.assertIn("Не цитируй фрагменты дословно", prompt)
 
     def test_explicit_citation_to_supplied_page_keeps_the_answer(self):
         answer = "Адсорбер очищает газовую смесь при контакте с адсорбентом (стр. 657)."
@@ -149,7 +150,7 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(generate.await_count, 2)
         search.assert_called_once_with("что такое адсорбер", k=10)
 
-    async def test_empty_qwen_answer_falls_back_to_relevant_text_and_citation(self):
+    async def test_empty_qwen_answer_falls_back_to_page_links_without_raw_excerpt(self):
         service = AIChatService.__new__(AIChatService)
         service.db = object()
         service.user_histories = {}
@@ -174,8 +175,8 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
                 "demo", "принцип работы барабанной мельницы"
             )
 
-        self.assertIn("Барабанная мельница представляет собой", answer)
         self.assertIn("стр. 254", answer)
+        self.assertNotIn("Барабанная мельница представляет собой", answer)
 
     async def test_definition_includes_the_start_of_the_retrieved_section(self):
         service = AIChatService.__new__(AIChatService)
