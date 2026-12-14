@@ -169,7 +169,7 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
         headers=base_headers,
         timeout=timeout,
         limits=limits,
-        verify=False,
+        verify=True,
         trust_env=False,
     ) as client:
         users = [asyncio.create_task(virtual_user(index, client)) for index in range(VIRTUAL_USERS)]

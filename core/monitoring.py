@@ -14,7 +14,7 @@ from urllib.request import urlopen
 from uuid import uuid4
 
 from django.contrib import admin
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import DisallowedHost, PermissionDenied
 from django.core.cache import cache
 from django.db.models import Count
 from django.http import JsonResponse
@@ -259,11 +259,23 @@ def monitoring_metrics(request):
     return JsonResponse(_live_metrics())
 
 
+def _monitoring_load_target(request):
+    """Use Django's validated Host for a certificate-verified HTTPS request."""
+    if not request.is_secure():
+        raise ValueError("The monitoring load test requires HTTPS.")
+    host = request.get_host()
+    return host, f"https://{host}"
+
+
 @require_POST
 def start_monitoring_load_test(request):
     _require_superuser(request)
     if not request.is_secure():
         return JsonResponse({'error': 'Запускайте тест через защищённое HTTPS-соединение.'}, status=400)
+    try:
+        load_host, load_base_url = _monitoring_load_target(request)
+    except DisallowedHost:
+        return JsonResponse({'error': 'Недопустимый адрес сайта.'}, status=400)
 
     run_id = str(uuid4())
     try:
@@ -277,8 +289,8 @@ def start_monitoring_load_test(request):
         }, status=409)
 
     run_input = {
-        'host': request.get_host(),
-        'base_url': 'https://127.0.0.1',
+        'host': load_host,
+        'base_url': load_base_url,
     }
     initial_state = {
         'run_id': run_id,
