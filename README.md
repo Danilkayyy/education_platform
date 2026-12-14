@@ -205,6 +205,8 @@ docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-text
 
 Compose подключает к контейнеру текущие `media/`, `staticfiles/`, `core/chroma_db/`, кэш учебника из `PRIVATE_CACHE_ROOT` и `/home/obuhov/.cache`. Каталоги должны быть доступны на запись пользователю приложения; `APP_UID` и `APP_GID` можно задать в окружении команды, если `obuhov` не использует UID/GID `1000`.
 
+Для production-сервера с уже заполненным /home/obuhov/.cache задайте HF_HUB_OFFLINE=1 в /etc/digital-textbook.env: E5 и reranker будут загружаться из локального кэша без сетевых проверок Hugging Face. На новом сервере оставьте значение 0 до первой успешной загрузки моделей, затем включите offline-режим. Он не отключает обращения к API Qwen.
+
 После успешной проверки контейнера `web` поменяйте в конфигурации виртуального хоста Nginx только upstream приложения с Unix-сокета Gunicorn на `http://127.0.0.1:8001`, проверьте конфигурацию (`nginx -t`) и перезагрузите Nginx. Проверка готовности требует прямого HTTP 200 от Gunicorn, поэтому HTTPS-редирект считается ошибкой. Затем остановите старые `gunicorn` и `digital-textbook-celery` и запустите контейнерный worker:
 
 ```bash

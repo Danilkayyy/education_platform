@@ -18,6 +18,7 @@ x-app: &app
     DB_ENGINE: postgresql
     POSTGRES_HOST: 127.0.0.1
     PRIVATE_CACHE_ROOT: /app/private-cache
+    HF_HUB_OFFLINE: "${HF_HUB_OFFLINE:-0}"
     QWEN_API_KEY_FILE: /run/digital-textbook/qwen-api-key
     QWEN_API_BASE: https://lab.vr-pro.ru:8530/v1
     QWEN_MODEL: Qwen3.8-27B-Multimodal
