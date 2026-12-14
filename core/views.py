@@ -34,6 +34,18 @@ from .tasks import run_ai_job
 logger = logging.getLogger(__name__)
 
 
+def _validated_choice_values(values, choices):
+    """Keep multi-select filters within the finite set of supported values."""
+    allowed = {value for value, _label in choices}
+    selected = []
+    seen = set()
+    for value in values:
+        if value in allowed and value not in seen:
+            selected.append(value)
+            seen.add(value)
+    return selected
+
+
 def _login_failure_key(kind, value):
     digest = hmac.new(
         settings.SECRET_KEY.encode('utf-8'),
@@ -208,9 +220,16 @@ def catalog(request):
         equipments = equipments.filter(feature_queries[feature_filter])
 
     # === ФИЛЬТР ПО 1-му УРОВНЮ (характер процессов) ===
-    process_level1 = request.GET.getlist('process_level1')
-    if process_level1:
-        equipments = equipments.filter(process_level1__in=process_level1)
+    process_level1_values = request.GET.getlist('process_level1')
+    if process_level1_values:
+        process_level1 = _validated_choice_values(
+            process_level1_values, Equipment.PROCESS_LEVEL1_CHOICES
+        )
+        equipments = (
+            equipments.filter(process_level1__in=process_level1)
+            if process_level1
+            else equipments.none()
+        )
 
     # === ФИЛЬТР ПО 3-му УРОВНЮ (функциональный тип) ===
     functional_type = request.GET.get('functional_type')
@@ -228,9 +247,12 @@ def catalog(request):
         equipments = equipments.filter(stage=stage)
 
     # === ФИЛЬТР ПО ФАЗОВОМУ СОСТОЯНИЮ ===
-    phase = request.GET.getlist('phase')
-    if phase:
-        equipments = equipments.filter(phase__in=phase)
+    phase_values = request.GET.getlist('phase')
+    if phase_values:
+        phase = _validated_choice_values(phase_values, Equipment.PHASE_CHOICES)
+        equipments = (
+            equipments.filter(phase__in=phase) if phase else equipments.none()
+        )
 
     # === ФИЛЬТР ПО ДИСПЕРСНОЙ СИСТЕМЕ ===
     dispersion = request.GET.get('dispersion')
