@@ -352,14 +352,31 @@
         showTypingIndicator();
 
         try {
-            const response = await fetch('/ai/ask/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCsrfToken(),
-                },
-                body: JSON.stringify({ question }),
-            });
+            const requestKey = window.crypto && typeof window.crypto.randomUUID === 'function'
+                ? window.crypto.randomUUID()
+                : '';
+            const requestHeaders = {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCsrfToken(),
+            };
+            if (requestKey) requestHeaders['Idempotency-Key'] = requestKey;
+
+            let response;
+            for (let retry = 0; ; retry += 1) {
+                try {
+                    response = await fetch('/ai/ask/', {
+                        method: 'POST',
+                        headers: requestHeaders,
+                        body: JSON.stringify({ question }),
+                    });
+                    break;
+                } catch (requestError) {
+                    if (!requestKey || retry > 0 || !(requestError instanceof TypeError)) {
+                        throw requestError;
+                    }
+                    await sleep(500);
+                }
+            }
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Не удалось отправить вопрос');
             const answer = data.job_id

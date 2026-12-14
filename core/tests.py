@@ -58,6 +58,68 @@ class TextbookAssistantTests(TestCase):
         reserve.assert_called_once_with(str(job.pk))
         dispatch.assert_called_once_with(str(job.pk))
 
+    def test_retry_reuses_the_existing_job_for_the_same_request_key(self):
+        request_key = "a0cf63f5-865e-49de-b51e-672da69ea3fc"
+        with (
+            patch("core.views.reserve_ai_slot", return_value=True) as reserve,
+            patch("core.views.run_ai_job.delay") as dispatch,
+        ):
+            first = self.client.post(
+                reverse("ai_ask"),
+                {"question": "Что такое адсорбер?"},
+                content_type="application/json",
+                HTTP_IDEMPOTENCY_KEY=request_key,
+            )
+            retry = self.client.post(
+                reverse("ai_ask"),
+                {"question": "Что такое адсорбер?"},
+                content_type="application/json",
+                HTTP_IDEMPOTENCY_KEY=request_key,
+            )
+
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(retry.status_code, 202)
+        self.assertEqual(first.json()["job_id"], retry.json()["job_id"])
+        self.assertEqual(AIJob.objects.count(), 1)
+        reserve.assert_called_once()
+        dispatch.assert_called_once()
+
+    def test_request_key_cannot_be_reused_for_another_question(self):
+        request_key = "e7db42f3-0c1a-4f3d-af8f-2614eeae1832"
+        with (
+            patch("core.views.reserve_ai_slot", return_value=True) as reserve,
+            patch("core.views.run_ai_job.delay") as dispatch,
+        ):
+            first = self.client.post(
+                reverse("ai_ask"),
+                {"question": "Что такое адсорбер?"},
+                content_type="application/json",
+                HTTP_IDEMPOTENCY_KEY=request_key,
+            )
+            conflict = self.client.post(
+                reverse("ai_ask"),
+                {"question": "Что такое насос?"},
+                content_type="application/json",
+                HTTP_IDEMPOTENCY_KEY=request_key,
+            )
+
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(AIJob.objects.count(), 1)
+        reserve.assert_called_once()
+        dispatch.assert_called_once()
+
+    def test_invalid_request_key_is_rejected(self):
+        response = self.client.post(
+            reverse("ai_ask"),
+            {"question": "Что такое адсорбер?"},
+            content_type="application/json",
+            HTTP_IDEMPOTENCY_KEY="invalid",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(AIJob.objects.exists())
+
     def test_broker_failure_releases_the_slot_and_marks_the_job_failed(self):
         with (
             patch("core.views.reserve_ai_slot", return_value=True),

@@ -42,6 +42,46 @@ class GroundedAnswerTests(unittest.TestCase):
         self.sources = [{"chapter": "7", "section": "7.3", "subsection": None, "page": 657}]
         self.citation = "глава 7, раздел 7.3, стр. 657"
 
+    def test_fallback_skips_ocr_figure_captions_and_returns_clear_answer(self):
+        results = [
+            {
+                "chapter": "4", "section": "4.1", "subsection": None, "page": 255,
+                "title": "Барабанные шаровые мельницы",
+                "text": (
+                    "<255 Барабанные шаровые мельницы Схема процесса измельчения "
+                    "материала в барабанной мельнице показана на рис."
+                ),
+                "_rrf_score": 0.30,
+            },
+            {
+                "chapter": "4", "section": "4.1", "subsection": None, "page": 254,
+                "title": "Барабанные мельницы",
+                "text": (
+                    "Барабанные мельницы относятся к машинам ударно-истирающего "
+                    "действия и применяются для измельчения материалов."
+                ),
+                "_rrf_score": 0.20,
+            },
+        ]
+
+        answer = self.service._fallback_answer_from_results(
+            results, "барабанная мельница"
+        )
+
+        self.assertIn("В учебнике сказано:", answer)
+        self.assertIn("относятся к машинам ударно-истирающего действия", answer)
+        self.assertIn("стр. 254", answer)
+        self.assertNotIn("Схема процесса", answer)
+
+    def test_prompt_requests_natural_answers_and_ignores_ocr_captions(self):
+        prompt = self.service._make_prompt(
+            "принцип работы барабанной мельницы", "[1] fragment", []
+        )
+
+        self.assertIn("короткие шаги с новой строки", prompt)
+        self.assertIn("подписи к рисункам", prompt)
+        self.assertIn("поясняющий текст из других фрагментов", prompt)
+
     def test_explicit_citation_to_supplied_page_keeps_the_answer(self):
         answer = "Адсорбер очищает газовую смесь при контакте с адсорбентом (стр. 657)."
         rendered = self.service._render_grounded_answer(answer, self.sources)

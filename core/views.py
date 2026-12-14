@@ -25,6 +25,7 @@ import hmac
 import logging
 import os
 import asyncio
+import uuid
 from urllib.parse import quote
 
 from .ai_queue import release_ai_slot, reserve_ai_slot
@@ -401,6 +402,32 @@ def ai_ask(request):
             logger.error('Local AI request failed (%s)', type(exc).__name__)
             return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
 
+    # A browser may lose the accepted response and retry the same POST. Reuse
+    # its job instead of spending another model request.
+    raw_request_key = request.headers.get('Idempotency-Key', '').strip()
+    request_key = None
+    request_fingerprint = ''
+    if raw_request_key:
+        try:
+            request_key = uuid.UUID(raw_request_key)
+        except (AttributeError, ValueError):
+            return JsonResponse({'error': 'Invalid idempotency key'}, status=400)
+        request_fingerprint = hashlib.sha256(question.encode('utf-8')).hexdigest()
+        existing_job = AIJob.objects.filter(
+            user=request.user,
+            request_key=request_key,
+        ).first()
+        if existing_job:
+            if existing_job.request_fingerprint != request_fingerprint:
+                return JsonResponse(
+                    {'error': 'Idempotency key was already used for another question'},
+                    status=409,
+                )
+            return JsonResponse(
+                {'job_id': str(existing_job.pk), 'status': existing_job.status},
+                status=202,
+            )
+
     minute = int(timezone.now().timestamp() // 60)
     cache_key = f'ai_ask_rate_{request.user.pk}_{minute}'
     if not cache.add(cache_key, 1, timeout=65):
@@ -414,7 +441,27 @@ def ai_ask(request):
 
     job = None
     try:
-        job = AIJob.objects.create(user=request.user, question=question)
+        if request_key is None:
+            job = AIJob.objects.create(user=request.user, question=question)
+        else:
+            job, created = AIJob.objects.get_or_create(
+                user=request.user,
+                request_key=request_key,
+                defaults={
+                    'question': question,
+                    'request_fingerprint': request_fingerprint,
+                },
+            )
+            if not created:
+                if job.request_fingerprint != request_fingerprint:
+                    return JsonResponse(
+                        {'error': 'Idempotency key was already used for another question'},
+                        status=409,
+                    )
+                return JsonResponse(
+                    {'job_id': str(job.pk), 'status': job.status},
+                    status=202,
+                )
         if not reserve_ai_slot(str(job.pk)):
             job.delete()
             return JsonResponse(
