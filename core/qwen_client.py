@@ -19,7 +19,7 @@ QWEN_API_BASE = os.environ.get(
 ).strip().rstrip("/")
 QWEN_MODEL = os.environ.get("QWEN_MODEL", "Qwen3.8-27B-Multimodal").strip()
 QWEN_CA_BUNDLE = os.environ.get("QWEN_CA_BUNDLE", "").strip()
-QWEN_API_TIMEOUT_SECONDS = 60.0
+QWEN_API_TIMEOUT_SECONDS = 120.0
 QWEN_REQUESTS_PER_MINUTE = 5
 QWEN_RATE_WINDOW_SECONDS = 60
 _QWEN_RATE_KEY = "qwen-api:requests:v1"
@@ -28,16 +28,33 @@ _http_client = None
 _http_client_lock = threading.Lock()
 
 
+def _validate_api_key(value: str) -> str:
+    if not value:
+        return ""
+    if len(value) > 4096 or any(not 33 <= ord(char) <= 126 for char in value):
+        logger.error("Qwen API key must be a single printable ASCII token")
+        return ""
+    return value
+
+
 def _load_api_key() -> str:
     key_file = os.environ.get("QWEN_API_KEY_FILE", "").strip()
     if key_file:
+        path = Path(key_file)
         try:
-            key = Path(key_file).read_text(encoding="utf-8").strip()
-            if key:
-                return key
+            metadata = path.stat()
+            if os.name != "nt" and metadata.st_mode & 0o077:
+                logger.error("Qwen API key file permissions expose it to group or other users")
+                return ""
+            if metadata.st_size > 4096:
+                logger.error("Qwen API key file exceeds the supported size")
+                return ""
+            key = path.read_text(encoding="utf-8").strip()
         except OSError as exc:
             logger.warning("Qwen API key file unavailable (%s)", type(exc).__name__)
-    return os.environ.get("QWEN_API_KEY", "").strip()
+        else:
+            return _validate_api_key(key)
+    return _validate_api_key(os.environ.get("QWEN_API_KEY", "").strip())
 
 
 QWEN_API_KEY = _load_api_key()
@@ -117,7 +134,7 @@ def _post_completion(endpoint: str, prompt: str) -> httpx.Response:
         json={
             "model": QWEN_MODEL,
             "temperature": 0.2,
-            "max_tokens": 500,
+            "max_tokens": 1024,
             "messages": [{"role": "user", "content": prompt}],
         },
     )
