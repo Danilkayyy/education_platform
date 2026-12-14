@@ -221,23 +221,15 @@ docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-text
 
 ### Обновление кода после перехода сервера на Docker
 
-Обновляйте код на сервере из каталога приложения. Сначала образ собирается, пока текущие службы продолжают работать. Перед миграциями создаётся резервная копия PostgreSQL и медиа, затем останавливается worker и Compose обновляет web и worker. Команды не удаляют тома, базу или медиафайлы.
+После проверки изменений в GitHub обновите сервер из рабочего каталога. Скрипт проверит Compose-конфигурацию, соберёт образ через Buildx Bake с нужным разрешением `network.host`, запустит резервное копирование до миграций, обновит web и worker и проверит готовность AI-воркера и HTTP healthcheck. Выполняйте его после перехода Nginx и Celery на контейнеры.
 
 ```bash
 cd /home/obuhov/workspaces/education-platform-live-pdf-lock-20261214
 git pull --ff-only education main
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml config --quiet
-sudo env PRIVATE_CACHE_ROOT=/tmp docker buildx bake --allow network.host --file compose.server.yaml --progress plain --load web
-sudo systemctl start digital-textbook-backup.service
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --no-build -d --wait --wait-timeout 180 web worker
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python manage.py check_ai_worker --timeout 60
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python /app/ops/docker/healthcheck.py 8001
+sudo bash ops/deploy/update_server.sh
 ```
 
-Перед переключением сервера на Docker сначала выполните процедуру из раздела «Запуск приложения в Docker на сервере» и проверьте контейнеры, пока старые systemd-службы ещё работают. После перехода Nginx уже направляет трафик на Docker, поэтому обычные обновления не требуют ручного изменения upstream.
-
-Для диагностики проверяйте контейнеры приложения, логи Docker и хостовые службы базы, Redis и Nginx:
+Скрипт завершится с ошибкой при неуспешной проверке; в этом случае сначала изучите состояние контейнеров и журнал приложения, прежде чем повторять обновление. Для диагностики проверяйте контейнеры приложения, логи Docker и хостовые службы базы, Redis и Nginx:
 
 ```bash
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
