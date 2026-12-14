@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.core.cache import cache
 from .models import AIJob, News, Equipment, Textbook
 from .pdf_security import (
+    PageCacheBusyError,
     check_request_origin,
     extract_page_pdf,
     get_cached_page_path,
@@ -485,6 +486,13 @@ def serve_protected_pdf_page(request):
             return _pdf_security_headers(response)
 
         page_path, cache_version = get_cached_page_path(page_number)
+    except PageCacheBusyError:
+        response = HttpResponse(
+            'Страница учебника формируется. Повторите запрос.',
+            status=503,
+        )
+        response['Retry-After'] = '1'
+        return _pdf_security_headers(response)
     except FileNotFoundError:
         return HttpResponseForbidden('PDF file not found')
     except ValueError as exc:

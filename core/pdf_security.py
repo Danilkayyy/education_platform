@@ -67,6 +67,10 @@ def extract_page_pdf(page_number: int, pdf_path: Optional[str] = None) -> bytes:
     _write_page_pdf(page_number, path, buffer)
     return buffer.getvalue()
 
+
+class PageCacheBusyError(RuntimeError):
+    """Raised when another request is still generating the same PDF page."""
+
 def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tuple[Path, str]:
     """Generate a versioned private page file once; Nginx serves its bytes."""
     source = pdf_path or get_textbook_pdf_path()
@@ -93,6 +97,11 @@ def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tu
         # A non-Redis local cache cannot coordinate processes; atomic replace below
         # still prevents partially written files from being served.
         lock = None
+
+    if lock is not None and not acquired:
+        if target.is_file() and target.stat().st_size:
+            return target, version
+        raise PageCacheBusyError("PDF page is still being generated")
 
     try:
         if target.is_file() and target.stat().st_size:
