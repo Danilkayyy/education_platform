@@ -1,20 +1,17 @@
 [Unit]
-Description=Clean stale digital textbook AI jobs
-After=network.target postgresql.service redis-server.service
-Requires=postgresql.service redis-server.service
+Description=Clean stale digital textbook AI jobs in the deployed Docker image
+After=docker.service postgresql.service redis-server.service
+Requires=docker.service postgresql.service redis-server.service
 
 [Service]
 Type=oneshot
-User=obuhov
-Group=www-data
-WorkingDirectory=/home/obuhov/backend
-EnvironmentFile=/etc/digital-textbook.env
-EnvironmentFile=/etc/digital-textbook-db.env
-Environment=PYTHONUNBUFFERED=1
-ExecStart=/home/obuhov/backend/venv/bin/python manage.py cleanup_ai_jobs --retention-days=7 --stale-minutes=15 --queued-timeout-hours=6 --batch-size=500
-UMask=0007
+User=root
+WorkingDirectory=/home/obuhov/workspaces/education-platform-live-pdf-lock-20261214
+ExecStart=/usr/bin/docker compose --project-name digital-textbook-server --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f /home/obuhov/workspaces/education-platform-live-pdf-lock-20261214/compose.server.yaml run --rm --no-deps web python manage.py cleanup_ai_jobs --retention-days=7 --stale-minutes=15 --queued-timeout-hours=6 --batch-size=500
+UMask=0077
 ProtectSystem=strict
-ReadWritePaths=/home/obuhov/backend/private-cache
+ProtectHome=read-only
 PrivateTmp=true
 NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 TimeoutStartSec=5m
