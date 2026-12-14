@@ -19,11 +19,16 @@ class Command(BaseCommand):
         while True:
             status = cache.get("ai_worker_model_status_v1") or {}
             vectors = status.get("vectors", 0)
-            if status.get("ready") and vectors > 0 and cache.get("ai_worker_heartbeat_v1"):
+            if (
+                status.get("ready")
+                and status.get("provider_configured")
+                and vectors > 0
+                and cache.get("ai_worker_heartbeat_v1")
+            ):
                 self.stdout.write(self.style.SUCCESS(f"AI worker ready, {vectors} indexed fragments."))
                 return
 
             remaining = deadline - monotonic()
             if remaining <= 0:
-                raise CommandError("The AI worker heartbeat or textbook index is unavailable.")
+                raise CommandError("The AI worker, Qwen API key, or textbook index is unavailable.")
             sleep(min(1, remaining))

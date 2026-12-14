@@ -18,7 +18,10 @@ x-app: &app
     DB_ENGINE: postgresql
     POSTGRES_HOST: 127.0.0.1
     PRIVATE_CACHE_ROOT: /app/private-cache
-    GIGACHAT_CA_BUNDLE: /run/digital-textbook/provider-ca.pem
+    QWEN_API_KEY_FILE: /run/digital-textbook/qwen-api-key
+    QWEN_API_BASE: https://lab.vr-pro.ru:8530/v1
+    QWEN_MODEL: Qwen3.8-27B-Multimodal
+    QWEN_CA_BUNDLE: /run/digital-textbook/provider-ca.pem
   volumes:
     - ./media:/app/media
     - ./staticfiles:/app/staticfiles
@@ -26,7 +29,13 @@ x-app: &app
     - ${PRIVATE_CACHE_ROOT:?Set PRIVATE_CACHE_ROOT from /etc/digital-textbook-db.env}:/app/private-cache
     - /home/obuhov/.cache:/home/app/.cache
     - type: bind
-      source: ${GIGACHAT_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}
+      source: /home/obuhov/.config/digital-textbook/qwen-api-key
+      target: /run/digital-textbook/qwen-api-key
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${QWEN_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}
       target: /run/digital-textbook/provider-ca.pem
       read_only: true
       bind:

@@ -6,7 +6,7 @@
 
 - Каталог с поиском и фильтрами, карточки оборудования, изображения, 3D-модели и VR-ссылки.
 - Постраничный просмотр учебника для авторизованных пользователей.
-- AI-помощник на базе GigaChat и векторного поиска ChromaDB.
+- AI-помощник на базе Qwen3.8-27B-Multimodal и поиска по ChromaDB.
 - Админка Django с журналом и мониторингом сервера, очередью AI и резервными копиями.
 - PostgreSQL для данных, Redis для общего кэша и очередей фоновых задач.
 
@@ -15,7 +15,7 @@
 - Python 3.10–3.11, Django 5.2.
 - PostgreSQL, Redis, Celery.
 - PDF: pypdf, PyMuPDF, PDF.js.
-- AI/RAG: GigaChat, ChromaDB, `intfloat/multilingual-e5-base`.
+- AI/RAG: OpenAI-compatible Qwen API, Redis, ChromaDB, `intfloat/multilingual-e5-base`.
 - HTML, CSS, JavaScript, Three.js.
 
 **Поддерживается только PostgreSQL.** SQLite и MySQL не используются ни локально, ни на сервере. Все подключения к базе и ключи задаются через окружение, а не в исходниках.
@@ -30,7 +30,7 @@ Docker Compose поднимает отдельные локальные PostgreS
 Copy-Item .env.example .env
 ```
 
-Откройте `.env` и замените `DJANGO_SECRET_KEY` и `POSTGRES_PASSWORD` на локальные случайные значения. Файл `.env` исключён из Git и Docker-образа. Для AI добавьте `GIGACHAT_AUTH_KEY`; без него сайт работает, но AI-помощник не отвечает.
+Откройте `.env` и замените `DJANGO_SECRET_KEY` и `POSTGRES_PASSWORD` на локальные случайные значения. Файл `.env` исключён из Git и Docker-образа. Для локальной разработки задайте `QWEN_API_KEY`; сервер читает ключ из отдельного файла. Без ключа страницы сайта доступны, а AI-помощник остаётся офлайн.
 
 ```powershell
 docker compose up --build -d
@@ -98,7 +98,7 @@ pip install -r requirements.txt
 
 ### 3. Настройте локальное окружение
 
-Эти значения действуют только в текущем окне PowerShell. Подставьте пароль, указанный при создании пользователя PostgreSQL. Для AI задайте ключ GigaChat; без него страницы сайта будут доступны, но AI-помощник не сможет отвечать.
+Эти значения действуют только в текущем окне PowerShell. Подставьте пароль, указанный при создании пользователя PostgreSQL. Для AI задайте `QWEN_API_KEY`; запросы отправляются на OpenAI-совместимый endpoint Qwen.
 
 ```powershell
 $env:DJANGO_DEBUG = 'true'
@@ -113,10 +113,10 @@ $env:REDIS_URL = 'redis://127.0.0.1:6379/0'
 $env:CELERY_BROKER_URL = 'redis://127.0.0.1:6379/2'
 $env:CELERY_RESULT_BACKEND = 'redis://127.0.0.1:6379/3'
 $env:PRIVATE_CACHE_ROOT = Join-Path (Get-Location) 'private_cache'
-$env:GIGACHAT_AUTH_KEY = 'ваш-ключ-gigachat'
+$env:QWEN_API_KEY = 'ваш-ключ-qwen'
 ```
 
-Не добавляйте настоящие ключи или пароли в README, `.env` под Git или исходный код. При необходимости укажите `GIGACHAT_CA_BUNDLE` с путём к PEM-файлу доверенных сертификатов.
+Не добавляйте настоящие ключи или пароли в README, `.env` под Git или исходный код. При необходимости укажите `QWEN_CA_BUNDLE` с путём к PEM-файлу доверенных сертификатов. Запросы к API используют HTTPS, ключ не попадает в браузер.
 
 ### 4. Подготовьте базу и учётную запись администратора
 
@@ -167,16 +167,17 @@ python manage.py rebuild_textbook_embeddings --pdf 'C:\путь\к\учебни�
 
 Production-переменные хранятся вне репозитория в системных файлах окружения:
 
-- `/etc/digital-textbook.env` — Django, Redis, AI и приватный кэш.
+- `/etc/digital-textbook.env` — Django, Redis и приватный кэш.
+- `/home/obuhov/.config/digital-textbook/qwen-api-key` — отдельный файл ключа Qwen, доступный только серверному процессу и смонтированный в контейнер read-only.
 - `/etc/digital-textbook-db.env` — параметры PostgreSQL и резервного копирования.
 
-Основные параметры: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_USE_HTTPS=true`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `DB_ENGINE=postgresql`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `PRIVATE_CACHE_ROOT`, `GIGACHAT_AUTH_KEY` и URL Celery. Пароли, ключи и содержимое этих файлов в Git не загружайте.
+Основные параметры: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_USE_HTTPS=true`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `DB_ENGINE=postgresql`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `PRIVATE_CACHE_ROOT`, `QWEN_API_KEY_FILE`, `QWEN_API_BASE`, `QWEN_MODEL` и URL Celery. Пароли, ключи и содержимое этих файлов в Git не загружайте.
 
 Nginx завершает HTTPS и отдаёт статику и защищённый кэш страниц PDF. Обычные медиа лежат в `media/`; пользовательские файлы, PostgreSQL, Redis и каталог Chroma не являются частью Git-репозитория. Не удаляйте их при обновлении кода.
 
 ### Запуск приложения в Docker на сервере
 
-`compose.server.yaml` запускает тот же образ, что и локальная сборка, но использует уже установленные на сервере PostgreSQL и Redis, системный Nginx и существующие каталоги данных. База и медиа не копируются в контейнер. Внешние секреты остаются в `/etc/digital-textbook.env` и `/etc/digital-textbook-db.env`.
+`compose.server.yaml` запускает тот же образ, что и локальная сборка, но использует уже установленные на сервере PostgreSQL и Redis, системный Nginx и существующие каталоги данных. База и медиа не копируются в контейнер. Секреты Django и базы остаются в `/etc/digital-textbook.env` и `/etc/digital-textbook-db.env`; ключ Qwen хранится отдельно в файле с правами `0600` и монтируется в контейнер только для чтения.
 
 После установки Docker Engine и Docker Compose проверьте UID/GID пользователя приложения и включите автозапуск Docker:
 
@@ -274,7 +275,7 @@ python manage.py rebuild_textbook_embeddings
 ```
 
 - **Не открывается сайт локально:** проверьте `DJANGO_DEBUG=true`, доступность PostgreSQL и соответствие `POSTGRES_*` локальной базе.
-- **AI показывает «офлайн»:** проверьте Redis, запущенный Celery worker, `GIGACHAT_AUTH_KEY` и наличие активного учебника. Индекс создаётся командой `rebuild_textbook_embeddings`.
+- **AI показывает «офлайн»:** проверьте Redis, Celery worker, файл ключа Qwen и наличие активного учебника. Провайдер ограничивает частоту пятью запросами в минуту; общий скользящий лимитер использует Redis и действует на каждый вызов модели, включая повторную генерацию. Индекс создаётся командой `rebuild_textbook_embeddings`.
 - **Учебник не открывается:** проверьте авторизацию, активный PDF и права Nginx на приватный кэш; PDF не должен раздаваться напрямую из `/media/`.
 - **Нужен новый администратор:** выполните `python manage.py createsuperuser` для локальной базы или используйте уже настроенное окружение сервера.
 

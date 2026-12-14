@@ -427,7 +427,7 @@ def ai_status(request):
             from .tasks import get_ai_chat_service
 
             status = get_ai_chat_service().get_status()
-            ready = bool(status.get('chroma_loaded'))
+            ready = bool(status.get('chroma_loaded') and status.get('provider_configured'))
             return JsonResponse({
                 'status': 'ok' if ready else 'error',
                 'vectors': status.get('vectors_count', 0),
@@ -438,7 +438,11 @@ def ai_status(request):
 
     model_status = cache.get('ai_worker_model_status_v1') or {}
     worker_online = bool(cache.get('ai_worker_heartbeat_v1'))
-    ready = bool(worker_online and model_status.get('ready'))
+    ready = bool(
+        worker_online
+        and model_status.get('ready')
+        and model_status.get('provider_configured')
+    )
     return JsonResponse({
         'status': 'ok' if ready else 'error',
         'vectors': model_status.get('vectors', 0),
