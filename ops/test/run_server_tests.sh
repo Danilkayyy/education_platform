@@ -18,4 +18,26 @@ if ! docker image inspect digital-textbook:server >/dev/null 2>&1; then
   exit 1
 fi
 
+pull_test_service() {
+  local service="$1"
+  local attempt=1
+  local max_attempts=3
+  local delay_seconds=5
+
+  while ! "${compose[@]}" pull "$service"; do
+    if (( attempt >= max_attempts )); then
+      echo "Unable to pull test image for ${service} after ${max_attempts} attempts." >&2
+      return 1
+    fi
+    echo "Pull for ${service} failed; retrying in ${delay_seconds}s (${attempt}/${max_attempts})." >&2
+    sleep "$delay_seconds"
+    attempt=$((attempt + 1))
+    delay_seconds=$((delay_seconds * 2))
+  done
+}
+
+# Pull sequentially to avoid competing Docker Hub token requests in CI.
+pull_test_service postgres
+pull_test_service redis
+
 "${compose[@]}" run --rm tests
