@@ -3,17 +3,13 @@ import os
 import re
 import threading
 import time
-import uuid
-import asyncio
 import hashlib
 import json
-import weakref
 from collections import OrderedDict
 from datetime import datetime
 from typing import Dict, List, Optional
 
 import fitz
-import httpx
 from django.conf import settings
 from django.core.cache import cache
 from langchain_chroma import Chroma
@@ -23,6 +19,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from .rag_retrieval import BM25Index, document_key
 from .rag_reranker import rerank_results
 from .textbook_embeddings import _clean_text, _get_embeddings
+from .qwen_client import QWEN_API_KEY, QWEN_MODEL, complete_chat
 
 logger = logging.getLogger(__name__)
 
@@ -46,13 +43,6 @@ _PAGE_REFERENCE = re.compile(
     re.IGNORECASE,
 )
 
-AUTH_KEY = os.environ.get("GIGACHAT_AUTH_KEY", "").strip()
-GIGACHAT_CA_BUNDLE = os.environ.get("GIGACHAT_CA_BUNDLE", "").strip()
-TOKEN_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
-BASE_URL = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
-SCOPE = "GIGACHAT_API_B2B"
-
-_token_cache = {"token": None, "expires_at": 0}
 _SEARCH_CACHE_VERSION = 1
 _SEARCH_CACHE_TTL_SECONDS = 90
 
@@ -90,21 +80,11 @@ class AIChatService:
         self.retriever = None
         self.bm25 = None
         self.toc_entries: List[Dict] = []
-        self._token_locks = weakref.WeakKeyDictionary()
         self._status_cache = None
         self._status_cache_expires_at = 0.0
         self._status_cache_lock = threading.Lock()
         self._load_chroma()
         self._load_toc()
-
-    async def _get_lock(self):
-        """Create a token lock per event loop used by the synchronous WSGI view."""
-        loop = asyncio.get_running_loop()
-        lock = self._token_locks.get(loop)
-        if lock is None:
-            lock = asyncio.Lock()
-            self._token_locks[loop] = lock
-        return lock
 
     def _load_chroma(self) -> None:
         self._dense_documents = None
@@ -606,88 +586,8 @@ class AIChatService:
 
 ОТВЕТ:"""
 
-    async def _get_gigachat_token(self) -> str:
-        """Получение токена с блокировкой и повторными попытками при 429 ошибке"""
-        global _token_cache
-
-        # Получаем блокировку (создаем если нужно)
-        lock = await self._get_lock()
-
-        async with lock:
-            if not AUTH_KEY:
-                raise RuntimeError("GigaChat credentials are not configured")
-
-            # Проверяем кеш
-            if _token_cache["token"] and time.time() < _token_cache["expires_at"]:
-                return _token_cache["token"]
-
-            headers = {
-                "Authorization": f"Basic {AUTH_KEY}",
-                "RqUID": str(uuid.uuid4()),
-                "Content-Type": "application/x-www-form-urlencoded",
-            }
-            data = {"scope": SCOPE}
-
-            try:
-                async with httpx.AsyncClient(verify=GIGACHAT_CA_BUNDLE or True, timeout=10) as client:
-                    for attempt in range(4):
-                        response = await client.post(TOKEN_URL, headers=headers, data=data)
-                        if response.status_code != 429 or attempt == 3:
-                            break
-                        wait_time = 0.5 * (attempt + 1)
-                        logger.warning("Rate limit (429) при получении токена, повтор через %.1f сек", wait_time)
-                        await asyncio.sleep(wait_time)
-
-                response.raise_for_status()
-                payload = response.json()
-                token = payload.get("access_token")
-                expires_in = payload.get("expires_in", 3600)
-                _token_cache = {"token": token, "expires_at": time.time() + expires_in - 60}
-                logger.info("Токен GigaChat успешно получен")
-                return token
-
-            except httpx.HTTPStatusError as e:
-                logger.error(f"HTTP ошибка при получении токена: {e.response.status_code}")
-                raise
-            except Exception as exc:
-                logger.error("GigaChat token request failed (%s)", type(exc).__name__)
-                raise
-
-    async def _gigachat_request(self, prompt: str, retry: int = 0) -> str:
-        """Отправка запроса к GigaChat с автоматическим обновлением токена при 401"""
-        try:
-            token = await self._get_gigachat_token()
-            headers = {
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json",
-            }
-            data = {
-                "model": "GigaChat",
-                "temperature": 0.2,
-                "max_tokens": 500,
-                "messages": [{"role": "user", "content": prompt}],
-            }
-
-            async with httpx.AsyncClient(verify=GIGACHAT_CA_BUNDLE or True, timeout=30) as client:
-                response = await client.post(BASE_URL, headers=headers, json=data)
-
-            # Если 401 Unauthorized - пробуем обновить токен и повторить запрос
-            if response.status_code == 401 and retry < 2:
-                logger.warning("Получена ошибка 401, пробуем обновить токен...")
-                global _token_cache
-                _token_cache["token"] = None  # Сбрасываем кэш токена
-                return await self._gigachat_request(prompt, retry + 1)
-
-            if response.status_code != 200:
-                logger.error("GigaChat error %s", response.status_code)
-                return ""
-
-            result = response.json()
-            content = result["choices"][0]["message"]["content"]
-            return content.strip() if isinstance(content, str) else ""
-        except Exception as exc:
-            logger.error("GigaChat request failed (%s)", type(exc).__name__)
-            return ""
+    async def _qwen_request(self, prompt: str) -> str:
+        return await complete_chat(prompt)
 
     async def ask(
         self, user_id: str, question: str, timings: Optional[Dict[str, float]] = None
@@ -729,12 +629,12 @@ class AIChatService:
             if timings is not None:
                 timings["context"] = (time.perf_counter() - stage_started) * 1000
             stage_started = time.perf_counter()
-            answer = await self._gigachat_request(prompt)
+            answer = await self._qwen_request(prompt)
             grounded_answer = self._render_grounded_answer(answer, context_results)
             if answer and context_results and not grounded_answer:
                 retry_prompt = self._make_prompt(question, context, [])
                 retry_prompt += "\nДай краткий вывод и укажи для него номер фрагмента в квадратных скобках."
-                answer = await self._gigachat_request(retry_prompt)
+                answer = await self._qwen_request(retry_prompt)
                 grounded_answer = self._render_grounded_answer(answer, context_results)
             if timings is not None:
                 timings["generation"] = (time.perf_counter() - stage_started) * 1000
@@ -776,6 +676,8 @@ class AIChatService:
 
             self._status_cache = {
                 "chroma_loaded": self.db is not None,
+                "ai_provider": QWEN_MODEL,
+                "provider_configured": bool(QWEN_API_KEY),
                 "chroma_path": self.chroma_dir,
                 "chroma_exists": os.path.exists(self.chroma_dir),
                 "vectors_count": self.db._collection.count() if self.db else 0,

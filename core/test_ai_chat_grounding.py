@@ -51,7 +51,7 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
         definition = "Адсорбер — аппарат для очистки газовой смеси с помощью адсорбента."
         with (
             patch.object(service, "_search", return_value=[source]) as search,
-            patch.object(service, "_gigachat_request", new_callable=AsyncMock) as generate,
+            patch.object(service, "_qwen_request", new_callable=AsyncMock) as generate,
         ):
             generate.side_effect = [definition, f"{definition} [1]"]
             answer = await service.ask("demo", "что такое адсорбер")
@@ -78,7 +78,7 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
         }
         with (
             patch.object(service, "_search", return_value=[result]),
-            patch.object(service, "_gigachat_request", new_callable=AsyncMock) as generate,
+            patch.object(service, "_qwen_request", new_callable=AsyncMock) as generate,
         ):
             generate.return_value = "Адсорбер очищает среду на поверхности твёрдого адсорбента [1]."
             answer = await service.ask("demo", "что такое адсорбер")
@@ -110,7 +110,7 @@ class ConversationHistoryCacheTests(unittest.IsolatedAsyncioTestCase):
             patch.object(self.service, "_search", return_value=[self.source]),
             patch.object(
                 self.service,
-                "_gigachat_request",
+                "_qwen_request",
                 new_callable=AsyncMock,
                 return_value="Корпус удерживает рабочую среду [1].",
             ),

@@ -38,13 +38,18 @@ def initialize_ai_worker(sender=None, **kwargs):
         ready = bool(status.get('chroma_loaded'))
         if ready:
             warm_reranker()
+        provider_configured = bool(status.get('provider_configured'))
         cache.set('ai_worker_model_status_v1', {
             'ready': ready,
+            'provider_configured': provider_configured,
+            'provider': status.get('ai_provider', ''),
             'vectors': status.get('vectors_count', 0),
         }, timeout=None)
         cache.set('ai_worker_heartbeat_v1', True, timeout=30)
         if not ready:
             logger.error('AI worker started without a loaded textbook knowledge base')
+        if not provider_configured:
+            logger.error('AI worker started without a configured Qwen API key')
     except Exception as exc:
         cache.set('ai_worker_model_status_v1', {'ready': False, 'vectors': 0}, timeout=None)
         logger.exception('AI worker initialization failed (%s)', type(exc).__name__)

@@ -1,0 +1,144 @@
+"""Server-side client for the OpenAI-compatible Qwen endpoint."""
+
+import asyncio
+import logging
+import os
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import httpx
+from django.core.cache import cache
+
+logger = logging.getLogger(__name__)
+
+QWEN_API_BASE = os.environ.get(
+    "QWEN_API_BASE", "https://lab.vr-pro.ru:8530/v1"
+).strip().rstrip("/")
+QWEN_MODEL = os.environ.get("QWEN_MODEL", "Qwen3.8-27B-Multimodal").strip()
+QWEN_CA_BUNDLE = os.environ.get("QWEN_CA_BUNDLE", "").strip()
+QWEN_API_TIMEOUT_SECONDS = 60.0
+QWEN_REQUESTS_PER_MINUTE = 5
+QWEN_RATE_WINDOW_SECONDS = 60
+_QWEN_RATE_KEY = "qwen-api:requests:v1"
+_QWEN_RATE_LOCK_KEY = "qwen-api:requests-lock:v1"
+
+
+def _load_api_key() -> str:
+    key_file = os.environ.get("QWEN_API_KEY_FILE", "").strip()
+    if key_file:
+        try:
+            key = Path(key_file).read_text(encoding="utf-8").strip()
+            if key:
+                return key
+        except OSError as exc:
+            logger.warning("Qwen API key file unavailable (%s)", type(exc).__name__)
+    return os.environ.get("QWEN_API_KEY", "").strip()
+
+
+QWEN_API_KEY = _load_api_key()
+
+
+def _reserve_request_slot(now: float | None = None) -> float:
+    """Reserve one request from a Redis-backed rolling 60-second window."""
+    current_time = time.time() if now is None else float(now)
+    lock_factory = getattr(cache, "lock", None)
+    if not callable(lock_factory):
+        raise RuntimeError("Shared Redis cache is required for Qwen rate limiting")
+
+    lock = lock_factory(_QWEN_RATE_LOCK_KEY, timeout=5, blocking_timeout=2)
+    if not lock.acquire(blocking=True):
+        raise RuntimeError("Could not acquire the Qwen rate-limit lock")
+
+    try:
+        stored = cache.get(_QWEN_RATE_KEY, [])
+        timestamps = []
+        if isinstance(stored, (list, tuple)):
+            for value in stored:
+                try:
+                    timestamp = float(value)
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= current_time - timestamp < QWEN_RATE_WINDOW_SECONDS:
+                    timestamps.append(timestamp)
+        timestamps.sort()
+
+        if len(timestamps) >= QWEN_REQUESTS_PER_MINUTE:
+            wait_seconds = timestamps[0] + QWEN_RATE_WINDOW_SECONDS - current_time
+            cache.set(_QWEN_RATE_KEY, timestamps, timeout=QWEN_RATE_WINDOW_SECONDS + 1)
+            return max(0.01, wait_seconds)
+
+        timestamps.append(current_time)
+        cache.set(_QWEN_RATE_KEY, timestamps, timeout=QWEN_RATE_WINDOW_SECONDS + 1)
+        return 0.0
+    finally:
+        lock.release()
+
+
+async def _wait_for_request_slot() -> None:
+    while True:
+        wait_seconds = await asyncio.to_thread(_reserve_request_slot)
+        if wait_seconds <= 0:
+            return
+        await asyncio.sleep(wait_seconds)
+
+
+def _message_text(content) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        text_parts = [
+            part["text"].strip()
+            for part in content
+            if isinstance(part, dict)
+            and isinstance(part.get("text"), str)
+            and part["text"].strip()
+        ]
+        return "\n".join(text_parts)
+    return ""
+
+
+async def complete_chat(prompt: str) -> str:
+    if not QWEN_API_KEY:
+        logger.warning("Qwen API key is not configured")
+        return ""
+
+    endpoint = f"{QWEN_API_BASE}/chat/completions"
+    if urlsplit(QWEN_API_BASE).scheme != "https":
+        logger.error("Qwen API base must use HTTPS")
+        return ""
+
+    try:
+        await _wait_for_request_slot()
+        async with httpx.AsyncClient(
+            verify=QWEN_CA_BUNDLE or True,
+            timeout=httpx.Timeout(QWEN_API_TIMEOUT_SECONDS, connect=5.0),
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(
+                endpoint,
+                headers={
+                    "Authorization": f"Bearer {QWEN_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": QWEN_MODEL,
+                    "temperature": 0.2,
+                    "max_tokens": 500,
+                    "messages": [{"role": "user", "content": prompt}],
+                },
+            )
+
+        if response.status_code != 200:
+            logger.warning("Qwen API returned HTTP %s", response.status_code)
+            return ""
+
+        payload = response.json()
+        choices = payload.get("choices") or []
+        if not choices:
+            return ""
+        message = choices[0].get("message") or {}
+        return _message_text(message.get("content"))
+    except Exception as exc:
+        logger.warning("Qwen request failed (%s)", type(exc).__name__)
+        return ""
