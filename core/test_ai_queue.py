@@ -1,3 +1,4 @@
+import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest import SkipTest
 from unittest.mock import patch
@@ -41,7 +42,7 @@ class AiQueueReservationTests(SimpleTestCase):
         self.assertTrue(ai_queue.reserve_ai_slot("job-1"))
         self.assertTrue(ai_queue.reserve_ai_slot("job-2"))
         self.assertFalse(ai_queue.reserve_ai_slot("job-3"))
-        self.assertEqual(self.redis_client.scard(self.key), 2)
+        self.assertEqual(self.redis_client.zcard(self.key), 2)
 
     def test_releasing_a_job_frees_exactly_one_reservation(self):
         ai_queue.reserve_ai_slot("job-1")
@@ -49,12 +50,20 @@ class AiQueueReservationTests(SimpleTestCase):
 
         ai_queue.release_ai_slot("job-1")
 
-        self.assertEqual(self.redis_client.scard(self.key), 1)
+        self.assertEqual(self.redis_client.zcard(self.key), 1)
         self.assertTrue(ai_queue.reserve_ai_slot("job-3"))
+
+    def test_expired_reservation_does_not_consume_capacity(self):
+        self.redis_client.zadd(self.key, {"stale-job": time.time() - 1})
+
+        self.assertTrue(ai_queue.reserve_ai_slot("job-1"))
+
+        self.assertEqual(self.redis_client.zcard(self.key), 1)
+        self.assertEqual(self.redis_client.zrange(self.key, 0, -1), [b"job-1"])
 
     def test_parallel_requests_cannot_overbook_the_worker(self):
         with ThreadPoolExecutor(max_workers=12) as executor:
             results = list(executor.map(ai_queue.reserve_ai_slot, [f"job-{i}" for i in range(12)]))
 
         self.assertEqual(sum(results), 2)
-        self.assertEqual(self.redis_client.scard(self.key), 2)
+        self.assertEqual(self.redis_client.zcard(self.key), 2)
