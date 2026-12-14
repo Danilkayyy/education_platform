@@ -1,9 +1,11 @@
 """Server-side client for the OpenAI-compatible Qwen endpoint."""
 
 import asyncio
+import atexit
 import logging
 import os
 import time
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -22,6 +24,8 @@ QWEN_REQUESTS_PER_MINUTE = 5
 QWEN_RATE_WINDOW_SECONDS = 60
 _QWEN_RATE_KEY = "qwen-api:requests:v1"
 _QWEN_RATE_LOCK_KEY = "qwen-api:requests-lock:v1"
+_http_client = None
+_http_client_lock = threading.Lock()
 
 
 def _load_api_key() -> str:
@@ -83,6 +87,42 @@ async def _wait_for_request_slot() -> None:
         await asyncio.sleep(wait_seconds)
 
 
+def _get_http_client() -> httpx.Client:
+    """Reuse a process-local HTTP pool for provider keep-alive connections."""
+    global _http_client
+    if _http_client is None:
+        with _http_client_lock:
+            if _http_client is None:
+                _http_client = httpx.Client(
+                    verify=QWEN_CA_BUNDLE or True,
+                    timeout=httpx.Timeout(QWEN_API_TIMEOUT_SECONDS, connect=5.0),
+                    follow_redirects=False,
+                    limits=httpx.Limits(
+                        max_connections=10,
+                        max_keepalive_connections=5,
+                        keepalive_expiry=30.0,
+                    ),
+                )
+                atexit.register(_http_client.close)
+    return _http_client
+
+
+def _post_completion(endpoint: str, prompt: str) -> httpx.Response:
+    return _get_http_client().post(
+        endpoint,
+        headers={
+            "Authorization": f"Bearer {QWEN_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": QWEN_MODEL,
+            "temperature": 0.2,
+            "max_tokens": 500,
+            "messages": [{"role": "user", "content": prompt}],
+        },
+    )
+
+
 def _message_text(content) -> str:
     if isinstance(content, str):
         return content.strip()
@@ -110,24 +150,7 @@ async def complete_chat(prompt: str) -> str:
 
     try:
         await _wait_for_request_slot()
-        async with httpx.AsyncClient(
-            verify=QWEN_CA_BUNDLE or True,
-            timeout=httpx.Timeout(QWEN_API_TIMEOUT_SECONDS, connect=5.0),
-            follow_redirects=False,
-        ) as client:
-            response = await client.post(
-                endpoint,
-                headers={
-                    "Authorization": f"Bearer {QWEN_API_KEY}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": QWEN_MODEL,
-                    "temperature": 0.2,
-                    "max_tokens": 500,
-                    "messages": [{"role": "user", "content": prompt}],
-                },
-            )
+        response = await asyncio.to_thread(_post_completion, endpoint, prompt)
 
         if response.status_code != 200:
             logger.warning("Qwen API returned HTTP %s", response.status_code)

@@ -42,25 +42,25 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
             json={"choices": [{"message": {"content": "  Найдено [1].  "}}]},
             request=request,
         )
-        mock_client = AsyncMock()
+        mock_client = MagicMock()
         mock_client.post.return_value = response
-        mock_context = MagicMock()
-        mock_context.__aenter__ = AsyncMock(return_value=mock_client)
-        mock_context.__aexit__ = AsyncMock(return_value=None)
 
         with (
             patch.object(qwen_client, "QWEN_API_KEY", "fixture-secret"),
             patch.object(qwen_client, "QWEN_API_BASE", "https://lab.vr-pro.ru:8530/v1"),
             patch.object(qwen_client, "QWEN_MODEL", "Qwen3.8-27B-Multimodal"),
+            patch.object(qwen_client, "_http_client", None),
             patch.object(qwen_client, "_wait_for_request_slot", new_callable=AsyncMock) as wait_slot,
-            patch.object(qwen_client.httpx, "AsyncClient", return_value=mock_context) as client_factory,
+            patch.object(qwen_client.atexit, "register") as register,
+            patch.object(qwen_client.httpx, "Client", return_value=mock_client) as client_factory,
         ):
             answer = await qwen_client.complete_chat("Вопрос по учебнику")
 
         self.assertEqual(answer, "Найдено [1].")
         wait_slot.assert_awaited_once()
         client_factory.assert_called_once()
-        args, kwargs = mock_client.post.await_args
+        register.assert_called_once_with(mock_client.close)
+        args, kwargs = mock_client.post.call_args
         self.assertEqual(args[0], "https://lab.vr-pro.ru:8530/v1/chat/completions")
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer fixture-secret")
         self.assertEqual(
@@ -73,12 +73,45 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         self.assertFalse(client_factory.call_args.kwargs["follow_redirects"])
+        limits = client_factory.call_args.kwargs["limits"]
+        self.assertEqual(limits.max_connections, 10)
+        self.assertEqual(limits.max_keepalive_connections, 5)
+
+    async def test_http_client_is_reused_for_keep_alive_connections(self):
+        request = httpx.Request(
+            "POST", "https://lab.vr-pro.ru:8530/v1/chat/completions"
+        )
+        responses = [
+            httpx.Response(
+                200, json={"choices": [{"message": {"content": "Ответ [1]"}}]}, request=request
+            ),
+            httpx.Response(
+                200, json={"choices": [{"message": {"content": "Ещё ответ [1]"}}]}, request=request
+            ),
+        ]
+        mock_client = MagicMock()
+        mock_client.post.side_effect = responses
+
+        with (
+            patch.object(qwen_client, "QWEN_API_KEY", "fixture-secret"),
+            patch.object(qwen_client, "_http_client", None),
+            patch.object(qwen_client, "_wait_for_request_slot", new_callable=AsyncMock),
+            patch.object(qwen_client.atexit, "register"),
+            patch.object(qwen_client.httpx, "Client", return_value=mock_client) as client_factory,
+        ):
+            first = await qwen_client.complete_chat("Первый вопрос")
+            second = await qwen_client.complete_chat("Второй вопрос")
+
+        self.assertEqual(first, "Ответ [1]")
+        self.assertEqual(second, "Ещё ответ [1]")
+        client_factory.assert_called_once()
+        self.assertEqual(mock_client.post.call_count, 2)
 
     async def test_missing_key_skips_the_provider_request(self):
         with (
             patch.object(qwen_client, "QWEN_API_KEY", ""),
             patch.object(qwen_client, "_wait_for_request_slot", new_callable=AsyncMock) as wait_slot,
-            patch.object(qwen_client.httpx, "AsyncClient") as client_factory,
+            patch.object(qwen_client.httpx, "Client") as client_factory,
         ):
             answer = await qwen_client.complete_chat("Вопрос")
 
@@ -91,7 +124,7 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
             patch.object(qwen_client, "QWEN_API_KEY", "fixture-secret"),
             patch.object(qwen_client, "QWEN_API_BASE", "http://lab.vr-pro.ru/v1"),
             patch.object(qwen_client, "_wait_for_request_slot", new_callable=AsyncMock) as wait_slot,
-            patch.object(qwen_client.httpx, "AsyncClient") as client_factory,
+            patch.object(qwen_client.httpx, "Client") as client_factory,
         ):
             answer = await qwen_client.complete_chat("Вопрос")
 
