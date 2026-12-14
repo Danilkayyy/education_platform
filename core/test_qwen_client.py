@@ -68,11 +68,14 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
             {
                 "model": "Qwen3.8-27B-Multimodal",
                 "temperature": 0.2,
-                "max_tokens": 500,
+                "max_tokens": 1024,
                 "messages": [{"role": "user", "content": "Вопрос по учебнику"}],
             },
         )
         self.assertFalse(client_factory.call_args.kwargs["follow_redirects"])
+        timeout = client_factory.call_args.kwargs["timeout"]
+        self.assertEqual(timeout.read, 120.0)
+        self.assertEqual(timeout.connect, 5.0)
         limits = client_factory.call_args.kwargs["limits"]
         self.assertEqual(limits.max_connections, 10)
         self.assertEqual(limits.max_keepalive_connections, 5)
@@ -136,11 +139,32 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             key_file = Path(temporary_directory) / "qwen-api-key"
             key_file.write_text("fixture-file-key\n", encoding="utf-8")
+            key_file.chmod(0o600)
             with patch.dict(
                 os.environ,
                 {"QWEN_API_KEY_FILE": str(key_file), "QWEN_API_KEY": "fallback-key"},
             ):
                 self.assertEqual(qwen_client._load_api_key(), "fixture-file-key")
+
+    def test_group_or_world_accessible_key_file_is_rejected(self):
+        if os.name == "nt":
+            self.skipTest("POSIX file permission bits are not available")
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            key_file = Path(temporary_directory) / "qwen-api-key"
+            key_file.write_text("fixture-file-key", encoding="utf-8")
+            key_file.chmod(0o644)
+            with patch.dict(
+                os.environ,
+                {"QWEN_API_KEY_FILE": str(key_file), "QWEN_API_KEY": "fallback-key"},
+            ):
+                self.assertEqual(qwen_client._load_api_key(), "")
+
+    def test_environment_key_with_embedded_whitespace_is_rejected(self):
+        with patch.dict(
+            os.environ,
+            {"QWEN_API_KEY_FILE": "", "QWEN_API_KEY": "fixture\nkey"},
+        ):
+            self.assertEqual(qwen_client._load_api_key(), "")
 
     def test_shared_rolling_window_caps_requests_at_five_per_minute(self):
         fake_cache = _FakeCache()
