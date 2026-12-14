@@ -20,6 +20,7 @@ class _FakeLock:
 class _FakeCache:
     def __init__(self):
         self.values = {}
+        self.timeouts = {}
 
     def lock(self, key, timeout=None, blocking_timeout=None):
         return _FakeLock()
@@ -29,7 +30,12 @@ class _FakeCache:
 
     def set(self, key, value, timeout=None):
         self.values[key] = value
+        self.timeouts[key] = timeout
         return True
+
+    def delete(self, key):
+        self.timeouts.pop(key, None)
+        return self.values.pop(key, None) is not None
 
 
 class QwenClientTests(unittest.IsolatedAsyncioTestCase):
@@ -109,6 +115,58 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second, "Ещё ответ [1]")
         client_factory.assert_called_once()
         self.assertEqual(mock_client.post.call_count, 2)
+
+    async def test_provider_timeout_opens_circuit_and_skips_following_requests(self):
+        fake_cache = _FakeCache()
+        with (
+            patch.object(qwen_client, "cache", fake_cache),
+            patch.object(qwen_client, "QWEN_API_KEY", "fixture-secret"),
+            patch.object(
+                qwen_client, "_wait_for_request_slot", new_callable=AsyncMock
+            ) as wait_slot,
+            patch.object(
+                qwen_client,
+                "_post_completion",
+                side_effect=httpx.ReadTimeout("provider timeout"),
+            ) as post,
+        ):
+            first = await qwen_client.complete_chat("Первый вопрос")
+            second = await qwen_client.complete_chat("Второй вопрос")
+
+        self.assertEqual(first, "")
+        self.assertEqual(second, "")
+        self.assertEqual(
+            fake_cache.get(qwen_client._QWEN_CIRCUIT_KEY), "ReadTimeout"
+        )
+        self.assertEqual(
+            fake_cache.timeouts[qwen_client._QWEN_CIRCUIT_KEY],
+            qwen_client.QWEN_CIRCUIT_COOLDOWN_SECONDS,
+        )
+        wait_slot.assert_awaited_once()
+        self.assertEqual(post.call_count, 1)
+
+    async def test_successful_response_closes_provider_circuit(self):
+        fake_cache = _FakeCache()
+        fake_cache.set(qwen_client._QWEN_CIRCUIT_KEY, "ReadTimeout", timeout=60)
+        request = httpx.Request(
+            "POST", "https://lab.vr-pro.ru:8530/v1/chat/completions"
+        )
+        response = httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "Ответ [1]"}}]},
+            request=request,
+        )
+        with (
+            patch.object(qwen_client, "cache", fake_cache),
+            patch.object(qwen_client, "QWEN_API_KEY", "fixture-secret"),
+            patch.object(qwen_client, "_provider_circuit_is_open", return_value=False),
+            patch.object(qwen_client, "_wait_for_request_slot", new_callable=AsyncMock),
+            patch.object(qwen_client, "_post_completion", return_value=response),
+        ):
+            answer = await qwen_client.complete_chat("Вопрос")
+
+        self.assertEqual(answer, "Ответ [1]")
+        self.assertNotIn(qwen_client._QWEN_CIRCUIT_KEY, fake_cache.values)
 
     async def test_missing_key_skips_the_provider_request(self):
         with (

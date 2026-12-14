@@ -36,6 +36,8 @@ QWEN_REQUESTS_PER_MINUTE = 5
 QWEN_RATE_WINDOW_SECONDS = 60
 _QWEN_RATE_KEY = "qwen-api:requests:v1"
 _QWEN_RATE_LOCK_KEY = "qwen-api:requests-lock:v1"
+_QWEN_CIRCUIT_KEY = "qwen-api:circuit-open:v1"
+QWEN_CIRCUIT_COOLDOWN_SECONDS = 60
 _http_client = None
 _http_client_lock = threading.Lock()
 
@@ -70,6 +72,32 @@ def _load_api_key() -> str:
 
 
 QWEN_API_KEY = _load_api_key()
+
+
+def _provider_circuit_is_open() -> bool:
+    try:
+        return cache.get(_QWEN_CIRCUIT_KEY) is not None
+    except Exception as exc:
+        logger.debug("Qwen circuit read failed (%s)", type(exc).__name__)
+        return False
+
+
+def _open_provider_circuit(reason: str) -> None:
+    try:
+        cache.set(
+            _QWEN_CIRCUIT_KEY,
+            reason[:64],
+            timeout=QWEN_CIRCUIT_COOLDOWN_SECONDS,
+        )
+    except Exception as exc:
+        logger.debug("Qwen circuit update failed (%s)", type(exc).__name__)
+
+
+def _close_provider_circuit() -> None:
+    try:
+        cache.delete(_QWEN_CIRCUIT_KEY)
+    except Exception as exc:
+        logger.debug("Qwen circuit reset failed (%s)", type(exc).__name__)
 
 
 def _reserve_request_slot(now: float | None = None) -> float:
@@ -171,6 +199,9 @@ async def complete_chat(prompt: str) -> str:
     if not QWEN_API_KEY:
         logger.warning("Qwen API key is not configured")
         return ""
+    if _provider_circuit_is_open():
+        logger.info("Qwen API circuit is open; using the local answer fallback")
+        return ""
 
     endpoint = f"{QWEN_API_BASE}/chat/completions"
     if urlsplit(QWEN_API_BASE).scheme != "https":
@@ -182,9 +213,12 @@ async def complete_chat(prompt: str) -> str:
         response = await asyncio.to_thread(_post_completion, endpoint, prompt)
 
         if response.status_code != 200:
+            if response.status_code == 429 or response.status_code >= 500:
+                _open_provider_circuit(f"http_{response.status_code}")
             logger.warning("Qwen API returned HTTP %s", response.status_code)
             return ""
 
+        _close_provider_circuit()
         payload = response.json()
         choices = payload.get("choices") or []
         if not choices:
@@ -192,5 +226,6 @@ async def complete_chat(prompt: str) -> str:
         message = choices[0].get("message") or {}
         return _message_text(message.get("content"))
     except Exception as exc:
+        _open_provider_circuit(type(exc).__name__)
         logger.warning("Qwen request failed (%s)", type(exc).__name__)
         return ""
