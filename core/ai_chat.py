@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import re
@@ -19,7 +20,12 @@ from langchain_core.messages import AIMessage, HumanMessage
 from .rag_retrieval import BM25Index, document_key
 from .rag_reranker import rerank_results
 from .textbook_embeddings import _clean_text, _get_embeddings
-from .qwen_client import QWEN_API_KEY, QWEN_MODEL, complete_chat
+from .qwen_client import (
+    QWEN_API_KEY,
+    QWEN_API_TIMEOUT_SECONDS,
+    QWEN_MODEL,
+    complete_chat,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -500,7 +506,54 @@ class AIChatService:
         answer = _PAGE_REFERENCE.sub(lambda match: by_page[match["page"]], answer)
         return _SOURCE_REFERENCE.sub(lambda match: f"({by_source[match.group(1)]})", answer)
 
-    def _fallback_answer_from_results(self, results: List[Dict]) -> str:
+    def _fallback_answer_from_results(
+        self, results: List[Dict], question: str = ""
+    ) -> str:
+        def normalize_terms(text: str) -> set:
+            stopwords = {
+                "что", "такое", "как", "это", "этот", "эта", "эти", "для",
+                "при", "над", "под", "или", "чтобы", "собой", "представляет",
+            }
+            tokens = re.findall(
+                r"[a-zа-яё0-9]+", (text or "").lower().replace("ё", "е")
+            )
+            return {
+                token[:5] if len(token) > 5 else token
+                for token in tokens
+                if len(token) > 2 and token not in stopwords
+            }
+
+        query_terms = normalize_terms(question)
+        best = None
+        for result_index, result in enumerate(results[:5]):
+            text = re.sub(r"\s+", " ", str(result.get("text") or "")).strip()
+            if not text:
+                continue
+            sentences = [
+                sentence.strip(" \t\r\n-•")
+                for sentence in re.split(r"(?<=[.!?])\s+", text)
+                if sentence.strip(" \t\r\n-•")
+            ] or [text]
+            for sentence_index, sentence in enumerate(sentences):
+                overlap = len(query_terms & normalize_terms(sentence))
+                score = (
+                    overlap,
+                    float(result.get("_rrf_score", 0.0)),
+                    -result_index,
+                    -sentence_index,
+                )
+                if best is None or score > best[0]:
+                    best = (score, result, sentence)
+
+        if best:
+            _, result, excerpt = best
+            if len(excerpt) > 420:
+                excerpt = excerpt[:417].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+            citation = self._build_citation(result)
+            source = f" Источник: {citation}." if citation else ""
+            punctuation = "" if excerpt.endswith((".", "!", "?")) else "."
+            return f"В учебнике сказано: «{excerpt}»{punctuation}{source}"
+
         citations = []
         for result in results[:3]:
             citation = self._build_citation(result)
@@ -587,7 +640,17 @@ class AIChatService:
 ОТВЕТ:"""
 
     async def _qwen_request(self, prompt: str) -> str:
-        return await complete_chat(prompt)
+        try:
+            return await asyncio.wait_for(
+                complete_chat(prompt),
+                timeout=QWEN_API_TIMEOUT_SECONDS + 1,
+            )
+        except asyncio.TimeoutError:
+            logger.warning(
+                "Qwen request exceeded %.1f seconds",
+                QWEN_API_TIMEOUT_SECONDS + 1,
+            )
+            return ""
 
     async def ask(
         self, user_id: str, question: str, timings: Optional[Dict[str, float]] = None
@@ -640,7 +703,8 @@ class AIChatService:
                 timings["generation"] = (time.perf_counter() - stage_started) * 1000
 
             answer = grounded_answer or self._fallback_answer_from_results(
-                context_results or search_results
+                context_results or search_results,
+                question=question,
             )
 
             history = self.user_histories.pop(user_id, history)

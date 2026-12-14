@@ -171,7 +171,7 @@ Production-переменные хранятся вне репозитория �
 - `/home/obuhov/.config/digital-textbook/qwen-api-key` — отдельный файл ключа Qwen, доступный только серверному процессу и смонтированный в контейнер read-only.
 - `/etc/digital-textbook-db.env` — параметры PostgreSQL и резервного копирования.
 
-Основные параметры: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_USE_HTTPS=true`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `DB_ENGINE=postgresql`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `PRIVATE_CACHE_ROOT`, `QWEN_API_KEY_FILE`, `QWEN_API_BASE`, `QWEN_MODEL` и URL Celery. Пароли, ключи и содержимое этих файлов в Git не загружайте.
+Основные параметры: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_USE_HTTPS=true`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `DB_ENGINE=postgresql`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`, `REDIS_URL`, `PRIVATE_CACHE_ROOT`, `QWEN_API_KEY_FILE`, `QWEN_API_BASE`, `QWEN_MODEL`, `QWEN_API_TIMEOUT_SECONDS` (ожидание генерации, по умолчанию 40 секунд, допустимый диапазон 5–45 секунд) и URL Celery. Пароли, ключи и содержимое этих файлов в Git не загружайте.
 
 Nginx завершает HTTPS и отдаёт статику и защищённый кэш страниц PDF. Обычные медиа лежат в `media/`; пользовательские файлы, PostgreSQL, Redis и каталог Chroma не являются частью Git-репозитория. Не удаляйте их при обновлении кода.
 

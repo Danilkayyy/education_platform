@@ -19,7 +19,19 @@ QWEN_API_BASE = os.environ.get(
 ).strip().rstrip("/")
 QWEN_MODEL = os.environ.get("QWEN_MODEL", "Qwen3.8-27B-Multimodal").strip()
 QWEN_CA_BUNDLE = os.environ.get("QWEN_CA_BUNDLE", "").strip()
-QWEN_API_TIMEOUT_SECONDS = 120.0
+
+
+def _read_api_timeout() -> float:
+    default = 40.0
+    try:
+        configured = float(os.environ.get("QWEN_API_TIMEOUT_SECONDS", default))
+    except (TypeError, ValueError):
+        logger.warning("Invalid Qwen API timeout; using %.0f seconds", default)
+        return default
+    return min(45.0, max(5.0, configured))
+
+
+QWEN_API_TIMEOUT_SECONDS = _read_api_timeout()
 QWEN_REQUESTS_PER_MINUTE = 5
 QWEN_RATE_WINDOW_SECONDS = 60
 _QWEN_RATE_KEY = "qwen-api:requests:v1"

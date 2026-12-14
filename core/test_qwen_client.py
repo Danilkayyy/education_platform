@@ -74,7 +74,7 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse(client_factory.call_args.kwargs["follow_redirects"])
         timeout = client_factory.call_args.kwargs["timeout"]
-        self.assertEqual(timeout.read, 120.0)
+        self.assertEqual(timeout.read, 40.0)
         self.assertEqual(timeout.connect, 5.0)
         limits = client_factory.call_args.kwargs["limits"]
         self.assertEqual(limits.max_connections, 10)
@@ -184,6 +184,13 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
             qwen_client._message_text(content),
             "Определение [1].\nВторое предложение.",
         )
+
+
+    def test_api_timeout_is_bounded_and_invalid_value_uses_default(self):
+        with patch.dict(os.environ, {"QWEN_API_TIMEOUT_SECONDS": "120"}):
+            self.assertEqual(qwen_client._read_api_timeout(), 45.0)
+        with patch.dict(os.environ, {"QWEN_API_TIMEOUT_SECONDS": "invalid"}):
+            self.assertEqual(qwen_client._read_api_timeout(), 40.0)
 
 
 if __name__ == "__main__":

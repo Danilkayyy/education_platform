@@ -314,12 +314,25 @@
     }
 
     async function waitForAIJob(jobId) {
+        let networkFailures = 0;
         for (let attempt = 0; attempt < 160; attempt += 1) {
             await sleep(1500);
-            const response = await fetch(`/ai/jobs/${encodeURIComponent(jobId)}/`, {
-                headers: { 'Accept': 'application/json' },
-                cache: 'no-store',
-            });
+            let response;
+            try {
+                response = await fetch(`/ai/jobs/${encodeURIComponent(jobId)}/`, {
+                    headers: { 'Accept': 'application/json' },
+                    cache: 'no-store',
+                });
+                networkFailures = 0;
+            } catch (error) {
+                networkFailures += 1;
+                if (networkFailures >= 5) {
+                    throw new Error('Связь с сервером прервалась. Проверьте интернет и отправьте вопрос ещё раз.');
+                }
+                await sleep(Math.min(500 * (2 ** (networkFailures - 1)), 4000));
+                continue;
+            }
+
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Не удалось проверить статус запроса');
             if (data.status === 'succeeded' || data.status === 'failed') {
@@ -375,7 +388,10 @@
             }
         } catch (error) {
             removeTypingIndicator();
-            addMessage(error.message || 'Ошибка связи с AI. Попробуйте позже.');
+            const isFetchError = error instanceof TypeError && /fetch/i.test(error.message || '');
+            addMessage(isFetchError
+                ? 'Не удалось связаться с сервером. Проверьте интернет и попробуйте ещё раз.'
+                : (error.message || 'Ошибка связи с AI. Попробуйте позже.'));
         }
 
         sendButton.disabled = false;

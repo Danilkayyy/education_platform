@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from collections import OrderedDict
 from unittest.mock import AsyncMock, patch
@@ -8,6 +9,34 @@ from .ai_chat import AIChatService
 
 
 class GroundedAnswerTests(unittest.TestCase):
+    def test_fallback_returns_relevant_text_instead_of_only_page_links(self):
+        service = AIChatService.__new__(AIChatService)
+        results = [
+            {
+                "chapter": "9", "section": "9.1", "subsection": None, "page": 841,
+                "title": "Посторонний раздел",
+                "text": "Режим работы установки задаётся производительностью аппарата.",
+                "_rrf_score": 0.30,
+            },
+            {
+                "chapter": "4", "section": "4.1", "subsection": None, "page": 254,
+                "title": "Барабанные мельницы",
+                "text": (
+                    "Барабанная мельница представляет собой вращающийся "
+                    "цилиндрический корпус, частично заполненный мелющими телами."
+                ),
+                "_rrf_score": 0.20,
+            },
+        ]
+
+        answer = service._fallback_answer_from_results(
+            results, "принцип работы барабанной мельницы"
+        )
+
+        self.assertIn("Барабанная мельница представляет собой", answer)
+        self.assertIn("стр. 254", answer)
+        self.assertNotIn("стр. 841", answer)
+
     def setUp(self):
         self.service = AIChatService.__new__(AIChatService)
         self.sources = [{"chapter": "7", "section": "7.3", "subsection": None, "page": 657}]
@@ -35,6 +64,25 @@ class GroundedAnswerTests(unittest.TestCase):
                 self.assertEqual(self.service._render_grounded_answer(answer, self.sources), "")
 
 class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_qwen_request_timeout_returns_control_to_the_chat_view(self):
+        async def slow_qwen(_prompt):
+            await asyncio.sleep(3)
+            return "late answer"
+
+        service = AIChatService.__new__(AIChatService)
+        with (
+            patch("core.ai_chat.QWEN_API_TIMEOUT_SECONDS", 0.01),
+            patch(
+                "core.ai_chat.complete_chat",
+                new_callable=AsyncMock,
+                side_effect=slow_qwen,
+            ) as complete,
+        ):
+            answer = await service._qwen_request("Вопрос")
+
+        self.assertEqual(answer, "")
+        complete.assert_awaited_once_with("Вопрос")
+
     async def test_missing_citation_gets_one_retry_with_the_existing_context(self):
         service = AIChatService.__new__(AIChatService)
         service.db = object()
@@ -60,6 +108,34 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("стр. 657", answer)
         self.assertEqual(generate.await_count, 2)
         search.assert_called_once_with("что такое адсорбер", k=10)
+
+    async def test_empty_qwen_answer_falls_back_to_relevant_text_and_citation(self):
+        service = AIChatService.__new__(AIChatService)
+        service.db = object()
+        service.user_histories = {}
+        service.toc_entries = []
+        source = {
+            "page": 254, "chapter": "4", "section": "4.1", "subsection": None,
+            "title": "Барабанные мельницы",
+            "text": (
+                "Барабанная мельница представляет собой вращающийся "
+                "цилиндрический корпус, частично заполненный мелющими телами."
+            ),
+            "_rrf_score": 0.2,
+            "_first_seen": 0,
+        }
+        with (
+            patch.object(service, "_search", return_value=[source]),
+            patch.object(
+                service, "_qwen_request", new_callable=AsyncMock, return_value=""
+            ),
+        ):
+            answer = await service.ask(
+                "demo", "принцип работы барабанной мельницы"
+            )
+
+        self.assertIn("Барабанная мельница представляет собой", answer)
+        self.assertIn("стр. 254", answer)
 
     async def test_definition_includes_the_start_of_the_retrieved_section(self):
         service = AIChatService.__new__(AIChatService)
