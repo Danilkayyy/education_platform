@@ -75,6 +75,16 @@ class BM25IndexTests(unittest.TestCase):
         self.assertEqual(index.count, 1)
         self.assertEqual(index.search("насос", k=1)[0]["metadata"]["page"], 18)
 
+    def test_payload_with_misaligned_arrays_is_rejected(self):
+        payload = {
+            "ids": ["id-1", "id-2"],
+            "documents": ["Насос подает жидкость."],
+            "metadatas": [{"page": 18}, {"page": 19}],
+        }
+
+        with self.assertRaises(ValueError):
+            BM25Index.from_payload(payload)
+
 
 class E5EmbeddingTests(unittest.TestCase):
     @unittest.skipIf(E5Embeddings is None, "LangChain dependencies are not installed")

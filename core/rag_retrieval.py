@@ -96,6 +96,7 @@ class BM25Index:
             payload.get("ids", []),
             payload.get("documents", []),
             payload.get("metadatas", []),
+            strict=True,
         ):
             text = text or ""
             metadata = metadata or {}
