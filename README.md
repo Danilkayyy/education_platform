@@ -179,21 +179,26 @@ Nginx завершает HTTPS и отдаёт статику и защищён�
 
 `compose.server.yaml` запускает тот же образ, что и локальная сборка, но использует уже установленные на сервере PostgreSQL и Redis, системный Nginx и существующие каталоги данных. База и медиа не копируются в контейнер. Секреты Django и базы остаются в `/etc/digital-textbook.env` и `/etc/digital-textbook-db.env`; ключ Qwen хранится отдельно в файле с правами `0600` и монтируется в контейнер только для чтения.
 
-После установки Docker Engine и Docker Compose проверьте UID/GID пользователя приложения и включите автозапуск Docker:
+После установки Docker Engine из официального репозитория Docker установите Buildx plugin: он нужен для сборки конфигурации с `network: host`. Проверьте UID/GID пользователя приложения и включите автозапуск Docker:
 
 ```bash
 id obuhov
 sudo systemctl enable --now docker
+sudo apt install docker-buildx-plugin
 docker compose version
+docker buildx version
 ```
+
+Сборка выполняется через Buildx Bake, потому что `compose.server.yaml` использует `network: host` на этапе установки зависимостей. Buildx требует явного разрешения `--allow network.host`. Значение `PRIVATE_CACHE_ROOT=/tmp` нужно только Bake для интерполяции Compose-файла во время сборки; при запуске контейнеров Compose читает фактический путь из серверного env-файла.
 
 Из каталога приложения проверьте production-конфигурацию, создайте резервную копию и сначала поднимите только web. Старый Celery worker пока продолжает выполнять задачи:
 
 ```bash
-cd /home/obuhov/backend
+cd /home/obuhov/workspaces/education-platform-live-pdf-lock-20261214
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml config --quiet
 sudo systemctl start digital-textbook-backup.service
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --build --wait --wait-timeout 180 web
+sudo env PRIVATE_CACHE_ROOT=/tmp docker buildx bake --allow network.host --file compose.server.yaml --progress plain --load web
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --no-build -d --wait --wait-timeout 180 web
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python /app/ops/docker/healthcheck.py 8001
 ```
@@ -217,13 +222,12 @@ docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-text
 Обновляйте код на сервере из каталога приложения. Сначала образ собирается, пока текущие службы продолжают работать. Перед миграциями создаётся резервная копия PostgreSQL и медиа, затем останавливается worker и Compose обновляет web и worker. Команды не удаляют тома, базу или медиафайлы.
 
 ```bash
-cd /home/obuhov/backend
-git pull --ff-only origin main
+cd /home/obuhov/workspaces/education-platform-live-pdf-lock-20261214
+git pull --ff-only education main
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml config --quiet
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml build
+sudo env PRIVATE_CACHE_ROOT=/tmp docker buildx bake --allow network.host --file compose.server.yaml --progress plain --load web
 sudo systemctl start digital-textbook-backup.service
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml stop worker
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --wait --wait-timeout 180
+docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml up --no-build -d --wait --wait-timeout 180 web worker
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python manage.py check_ai_worker --timeout 60
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python /app/ops/docker/healthcheck.py 8001
