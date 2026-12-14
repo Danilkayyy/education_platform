@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class AIJob(models.Model):
@@ -25,7 +26,19 @@ class AIJob(models.Model):
 
     class Meta:
         ordering = ['-created_at']
-        indexes = [models.Index(fields=['user', '-created_at'], name='core_aijob_user_created')]
+        indexes = [
+            models.Index(fields=['user', '-created_at'], name='core_aijob_user_created'),
+            models.Index(
+                fields=['updated_at'],
+                name='core_aijob_running_updated',
+                condition=Q(status='running'),
+            ),
+            models.Index(
+                fields=['created_at'],
+                name='core_aijob_queued_created',
+                condition=Q(status='queued'),
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=['user', 'request_key'],

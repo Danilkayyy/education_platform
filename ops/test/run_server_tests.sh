@@ -40,4 +40,5 @@ pull_test_service() {
 pull_test_service postgres
 pull_test_service redis
 
+"${compose[@]}" run --rm tests python manage.py makemigrations --check --dry-run
 "${compose[@]}" run --rm tests
