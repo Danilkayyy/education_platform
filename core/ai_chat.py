@@ -19,6 +19,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from .rag_summary import extract_summary
 from .rag_index import resolve_index
+from .rag_navigation import requested_toc_reference
 from .rag_retrieval import BM25Index, document_key
 from .rag_reranker import candidate_limit, rerank_results
 from .textbook_embeddings import _clean_text, _get_embeddings
@@ -645,19 +646,17 @@ class AIChatService:
             first = chapters[0]
             return f"Первая глава начинается на стр. {first['page']}: {first['title']}."
 
-        chapter_match = re.search(r"глав[ауые]?\s+(\d+)", q)
-        if chapter_match:
-            chapter_number = chapter_match.group(1)
-            for entry in chapters:
-                if entry["chapter_number"] == chapter_number:
-                    return f"Глава {chapter_number} начинается на стр. {entry['page']}: {entry['title']}."
-
-        section_match = re.search(r"(\d+\.\d+(?:\.\d+)?)", q)
-        if section_match:
-            target = section_match.group(1)
-            for entry in self.toc_entries:
-                if entry.get("section_number") == target:
-                    return f"Раздел {target} начинается на стр. {entry['page']}: {entry['title']}."
+        reference = requested_toc_reference(question)
+        if reference:
+            kind, number = reference
+            if kind == "chapter":
+                for entry in chapters:
+                    if entry["chapter_number"] == number:
+                        return f"Глава {number} начинается на стр. {entry['page']}: {entry['title']}."
+            else:
+                for entry in self.toc_entries:
+                    if entry.get("section_number") == number:
+                        return f"Раздел {number} начинается на стр. {entry['page']}: {entry['title']}."
 
         return None
 
