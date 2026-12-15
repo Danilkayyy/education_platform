@@ -17,7 +17,9 @@ from uuid import uuid4
 from django.contrib import admin
 from django.core.exceptions import DisallowedHost, PermissionDenied
 from django.core.cache import cache
+from django.db import DatabaseError
 from django.db.models import Count
+from redis.exceptions import RedisError
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.template.response import TemplateResponse
@@ -210,14 +212,24 @@ def _load_live_metrics():
             'monitoring:alerts:v1', lambda: _prometheus_alerts()[1], timeout=1
         )
         metrics['alerts_available'] = True
-    except (URLError, TimeoutError, ValueError, OSError):
+    except (URLError, TimeoutError, ValueError, OSError, RedisError):
         metrics['alerts'] = []
         metrics['alerts_available'] = False
         monitoring_error = True
 
-    job_counts = dict(
-        AIJob.objects.values('status').annotate(total=Count('id')).values_list('status', 'total')
-    )
+    try:
+        job_counts = dict(
+            AIJob.objects.values('status').annotate(total=Count('id')).values_list('status', 'total')
+        )
+    except DatabaseError:
+        job_counts = None
+        monitoring_error = True
+
+    try:
+        load_test = get_load_test_state()
+    except RedisError:
+        load_test = None
+        monitoring_error = True
     metrics.update({
         'cpu_current': metrics.get('cpu_current'),
         'memory_current': metrics.get('memory_current'),
@@ -227,12 +239,12 @@ def _load_live_metrics():
         'redis_clients': metrics.get('redis_clients'),
         'load_1m': metrics.get('load_1m'),
         'targets': metrics.get('targets') or {},
-        'queued_ai_jobs': job_counts.get(AIJob.Status.QUEUED, 0),
-        'running_ai_jobs': job_counts.get(AIJob.Status.RUNNING, 0),
+        'queued_ai_jobs': job_counts.get(AIJob.Status.QUEUED, 0) if job_counts is not None else None,
+        'running_ai_jobs': job_counts.get(AIJob.Status.RUNNING, 0) if job_counts is not None else None,
         **_backup_status(),
         'monitoring_error': monitoring_error,
         'updated_at': datetime.now(timezone.utc).isoformat(),
-        'load_test': get_load_test_state(),
+        'load_test': load_test,
     })
     return metrics
 

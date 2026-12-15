@@ -22,3 +22,23 @@ class PrometheusMetricTests(SimpleTestCase):
         with patch("core.monitoring._prometheus_request", return_value=[{"values": values}]):
             self.assertEqual(_range_query("cpu", "query", 10),
                              ("cpu", [{"time": 2000, "value": 3.25}]))
+
+
+class MonitoringDegradedModeTests(SimpleTestCase):
+    def test_unavailable_dependencies_do_not_break_dashboard(self):
+        from django.db import DatabaseError
+        from redis.exceptions import ConnectionError
+        from .monitoring import _load_live_metrics
+
+        with (
+            patch("core.monitoring._instant_query", side_effect=lambda name, query: (name, None)),
+            patch("core.monitoring.cache.get_or_set", side_effect=ConnectionError()),
+            patch("core.monitoring.AIJob.objects.values", side_effect=DatabaseError()),
+            patch("core.monitoring.get_load_test_state", side_effect=ConnectionError()),
+        ):
+            metrics = _load_live_metrics()
+        self.assertTrue(metrics["monitoring_error"])
+        self.assertFalse(metrics["alerts_available"])
+        self.assertIsNone(metrics["queued_ai_jobs"])
+        self.assertIsNone(metrics["running_ai_jobs"])
+        self.assertIsNone(metrics["load_test"])

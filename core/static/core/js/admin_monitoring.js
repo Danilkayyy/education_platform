@@ -12,6 +12,7 @@
 
   const colors = { cpu: '#3157aa', memory: '#14835e' };
   const formatNumber = (value, digits = 0) => {
+    if (value == null || value === '') return '—';
     const number = Number(value);
     return Number.isFinite(number) ? number.toFixed(digits) : '—';
   };
