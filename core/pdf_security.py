@@ -12,6 +12,7 @@ from typing import Optional
 from django.conf import settings
 from django.core.cache import cache
 from pypdf import PdfReader, PdfWriter
+from pypdf.errors import PdfReadError
 from django_redis.exceptions import ConnectionInterrupted
 from redis.exceptions import RedisError
 
@@ -36,19 +37,29 @@ def _get_pdf_reader(path: str) -> PdfReader:
 
 def get_pdf_page_count(pdf_path: Optional[str] = None) -> int:
     path = pdf_path or get_textbook_pdf_path()
-    if not os.path.exists(path):
+    try:
+        stat = os.stat(path)
+    except OSError:
         return 0
-    stat = os.stat(path)
     version = f'{stat.st_mtime_ns}:{stat.st_size}:{stat.st_ino}'
     cache_key = f'textbook:page-count:{hashlib.sha256(version.encode()).hexdigest()[:20]}'
-
-    def count_pages():
-        return len(_get_pdf_reader(path).pages)
-
     try:
-        return cache.get_or_set(cache_key, count_pages, timeout=3600)
-    except Exception:
-        return count_pages()
+        cached = cache.get(cache_key)
+    except (RedisError, ConnectionInterrupted):
+        cached = None
+    if isinstance(cached, int) and cached > 0:
+        return cached
+    try:
+        count = len(_get_pdf_reader(path).pages)
+    except (OSError, PdfReadError, ValueError, EOFError) as exc:
+        logger.warning('Cannot read textbook page count (%s)', type(exc).__name__)
+        return 0
+    if count > 0:
+        try:
+            cache.set(cache_key, count, timeout=3600)
+        except (RedisError, ConnectionInterrupted):
+            pass
+    return count
 
 
 def _write_page_pdf(page_number: int, pdf_path: str, output_file) -> None:

@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.core.cache import cache
 from django_redis.exceptions import ConnectionInterrupted
 from redis.exceptions import RedisError
+from pypdf.errors import PdfReadError
 from .models import AIJob, News, Equipment, Textbook
 from .pdf_security import (
     PageCacheBusyError,
@@ -572,8 +573,12 @@ def serve_protected_pdf_page(request):
         return _pdf_security_headers(response)
     except FileNotFoundError:
         return HttpResponseForbidden('PDF file not found')
-    except ValueError as exc:
-        return HttpResponseForbidden(str(exc))
+    except (PdfReadError, OSError, EOFError):
+        response = HttpResponse('Учебник временно недоступен.', status=503)
+        response['Retry-After'] = '5'
+        return _pdf_security_headers(response)
+    except ValueError:
+        return HttpResponseForbidden('Invalid page number')
 
     response = HttpResponse(content_type='application/pdf')
     response['X-Accel-Redirect'] = f'/_protected_textbook_pages/{cache_version}/{page_path.name}'
