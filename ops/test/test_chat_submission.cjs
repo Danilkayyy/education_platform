@@ -23,20 +23,22 @@ function makeChat() {
         createElement: element,
         addEventListener: (name, handler) => { listeners[name] = handler; },
     };
+    const messages = [];
+    elements.chatMessages.appendChild = item => messages.push(item);
     let resolveRequest;
     let requests = 0;
     const fetch = () => {
         requests += 1;
         return new Promise(resolve => { resolveRequest = resolve; });
     };
-    const window = { setTimeout() {}, TOTAL_PAGES: 0 };
+    const window = { setTimeout(callback, delay) { if (delay > 0 && delay <= 4000) queueMicrotask(callback); }, TOTAL_PAGES: 0 };
     const script = fs.readFileSync(path.join(__dirname, '../../core/static/core/js/digital_textbook.js'), 'utf8');
     vm.runInNewContext(script, { document, window, fetch, console: { error() {} }, URLSearchParams });
     listeners.DOMContentLoaded();
     return {
-        elements,
+        elements, messages,
         get requests() { return requests; },
-        respond() { resolveRequest({ ok: true, json: async () => ({ answer: 'Ответ' }) }); },
+        respond(data = { answer: 'Ответ' }) { resolveRequest({ ok: true, json: async () => data }); },
     };
 }
 
@@ -66,4 +68,20 @@ test('composition Enter does not submit', () => {
     chat.elements.questionInput.value = 'Вопрос';
     chat.elements.questionInput.keydown({ key: 'Enter', isComposing: true });
     assert.equal(chat.requests, 0);
+});
+
+test('AI job polling returns the completed answer after a pending status', async () => {
+    const chat = makeChat();
+    chat.elements.questionInput.value = 'Что такое насос?';
+    const pending = chat.elements.sendButton.click();
+    chat.respond({ job_id: 'job-1' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(chat.requests, 2);
+    chat.respond({ status: 'running' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(chat.requests, 3);
+    chat.respond({ status: 'succeeded', answer: 'Насос перемещает жидкость.' });
+    await pending;
+    assert.equal(chat.elements.sendButton.disabled, false);
+    assert.ok(chat.messages.some(message => message.innerHTML.includes('Насос перемещает жидкость.')));
 });
