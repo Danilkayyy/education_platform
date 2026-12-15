@@ -11,7 +11,7 @@
                         {% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
                     {% endif %}
                 {% endfor %}
-                <input type="text" name="q" class="search-input"
+                <input type="text" name="q" class="search-input" maxlength="200" aria-label="Поиск по каталогу"
                        placeholder="Поиск по названию, описанию..."
                        value="{{ request.GET.q|default:'' }}">
                 <button type="submit" class="search-btn">Найти</button>

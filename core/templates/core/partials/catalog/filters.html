@@ -6,7 +6,7 @@
         {% if catalog_sort %}<input type="hidden" name="sort" value="{{ catalog_sort }}">{% endif %}
         <div class="filter-grid">
             {% for group in catalog_filter_groups %}
-            <div class="filter-group">
+            <div class="filter-group" role="group" aria-label="{{ group.label }}">
                 <h3>{{ group.label }}</h3>
                 {% if group.multiple %}
                 <div class="filter-options">
@@ -18,7 +18,7 @@
                     {% endfor %}
                 </div>
                 {% else %}
-                <select name="{{ group.name }}" class="filter-select">
+                <select name="{{ group.name }}" class="filter-select" aria-label="{{ group.label }}">
                     <option value="">Все варианты</option>
                     {% for value, label in group.choices %}
                     <option value="{{ value }}"{% if value in group.selected %} selected{% endif %}>{{ label }}</option>
