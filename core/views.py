@@ -4,6 +4,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
+from django.core.exceptions import RequestDataTooBig
 from django.db import DatabaseError, connection, models, transaction
 from django.conf import settings
 from django.http import JsonResponse, HttpResponse, HttpResponseForbidden
@@ -470,11 +471,21 @@ def digital_textbook(request):
 @require_POST
 def ai_ask(request):
     """Authenticated, CSRF-protected API endpoint for the AI assistant."""
-    if len(request.body) > 16 * 1024:
+    try:
+        declared_size = int(request.META.get('CONTENT_LENGTH') or 0)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'Invalid content length'}, status=400)
+    if declared_size > 16 * 1024:
+        return JsonResponse({'error': 'Request is too large'}, status=413)
+    try:
+        body = request.body
+    except RequestDataTooBig:
+        return JsonResponse({'error': 'Request is too large'}, status=413)
+    if len(body) > 16 * 1024:
         return JsonResponse({'error': 'Request is too large'}, status=413)
 
     try:
-        data = json.loads(request.body)
+        data = json.loads(body)
     except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
