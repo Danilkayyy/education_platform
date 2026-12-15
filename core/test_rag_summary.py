@@ -29,3 +29,17 @@ class ExtractSummaryTests(SimpleTestCase):
         self.assertTrue(answer.startswith("Адсорбер представляет"))
         self.assertIn("стр. 657", answer)
         self.assertLess(len(answer), 450)
+
+    def test_pdf_text_without_punctuation(self):
+        answer = self.summarize("что такое адсорбер", [{
+            "page": 657, "title": "Адсорберы непрерывного действия",
+            "text": "Адсорбер содержит корпус с конической крышкой Адсорберы с движущимся слоем адсорбента позволяют осуществить непрерывный процесс",
+        }])
+        self.assertIn("Адсорбер содержит корпус", answer)
+        self.assertIn("стр. 657", answer)
+
+    def test_repairs_spaced_pdf_word_breaks(self):
+        answer = self.summarize("барабанные мельницы", [{
+            "page": 254, "text": "Барабанные мельницы делятся по спо - собу движения мелющих тел на несколько типов.",
+        }])
+        self.assertIn("способу движения", answer)

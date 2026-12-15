@@ -11,6 +11,10 @@ _CAPTION = re.compile(
     r"продолжение\s+таблицы)\b|(?:показан[аоы]?|представлен[аоы]?)\s+на\s+рис\.",
     re.IGNORECASE,
 )
+_DEFINITION = re.compile(
+    r"представля[ею]т\s+собой|предназначен|называется|служит\s+для|"
+    r"аппарат(?:ом)?\s+для|позволя[ею]т|содержит", re.IGNORECASE
+)
 
 
 def _terms(text):
@@ -21,19 +25,26 @@ def _terms(text):
 def _sentences(text, title):
     text = re.sub(r"\[(?:СТР|ГЛ|РЗД|ПДР):[\d.]+\]", " ", text or "")
     text = re.sub(r"(?<=[а-яё])-\s*\n\s*(?=[а-яё])", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=[а-яё])\s+-\s+(?=[а-яё])", "", text, flags=re.IGNORECASE)
     text = re.sub(r"\s+", " ", text).strip()
     text = re.sub(r"^[<\s]*\d{1,4}\s+", "", text)
     if title:
         text = re.sub(r"^(?:\d+(?:\.\d+)*\.?\s+)?(?i:" + re.escape(title.strip()) + r")\s+(?=[A-ZА-ЯЁ])", "", text)
-    for sentence in re.split(r"(?<=[.!?])\s+(?=[А-ЯЁA-Z])", text):
-        sentence = sentence.strip(" <>")
+    # PDF extraction sometimes omits sentence punctuation or joins adjacent words.
+    parts = re.split(r"(?<=[.!?])\s+(?=[А-ЯЁA-Z])|(?<=[а-яё])\s*(?=[А-ЯЁ][а-яё]{2,}\b)", text)
+    for position, part in enumerate(parts):
+        sentence = part.strip(" <>")
         words = _WORD.findall(sentence)
         if not (5 <= len(words) and 25 <= len(sentence) <= 320):
             continue
-        if not sentence.endswith((".", "!", "?")) or _CAPTION.search(sentence):
+        if not re.match(r"[А-ЯЁA-Z]", sentence) or _CAPTION.search(sentence):
             continue
         if sum(char.isalpha() for char in sentence) < 20:
             continue
+        if not sentence.endswith((".", "!", "?")):
+            if position == len(parts) - 1:
+                continue
+            sentence += "."
         yield sentence
 
 
@@ -42,6 +53,8 @@ def extract_summary(question, results, citation_for):
     query = _terms(question)
     if not query:
         return ""
+    definition = bool(re.match(r"^(?:что такое|что представляет собой|дай определение)", question.strip(), re.IGNORECASE))
+    query_words = set(_WORD.findall(question.lower().replace("ё", "е"))) - _INTENT
     candidates = []
     for index, result in enumerate(results):
         if not result.get("page"):
@@ -55,14 +68,16 @@ def extract_summary(question, results, citation_for):
             overlap = len(query & terms)
             if not overlap:
                 continue
-            score = (overlap / len(query), overlap, len(query & title_terms), -index, -position)
+            first_word = _WORD.findall(sentence.lower().replace("ё", "е"))[0]
+            direct_subject = definition and first_word in query_words
+            score = (overlap / len(query), direct_subject, bool(definition and _DEFINITION.search(sentence)), len(query & title_terms), -index, -position)
             candidates.append((score, index, position, sentence, citation))
     if not candidates:
         return ""
     candidates.sort(key=lambda item: item[0], reverse=True)
     _, source_index, first_position, first, citation = candidates[0]
     selected = [(first_position, first)]
-    for _, index, position, sentence, _ in candidates[1:]:
+    for _, index, position, sentence, _ in ([] if definition else candidates[1:]):
         if index != source_index or abs(position - first_position) != 1:
             continue
         if len(first) + len(sentence) <= 420 and sentence not in first:
