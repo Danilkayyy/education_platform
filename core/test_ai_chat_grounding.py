@@ -9,7 +9,7 @@ from .ai_chat import AIChatService
 
 
 class GroundedAnswerTests(unittest.TestCase):
-    def test_fallback_returns_relevant_page_links_without_inventing_answer(self):
+    def test_fallback_returns_relevant_summary_with_source(self):
         service = AIChatService.__new__(AIChatService)
         results = [
             {
@@ -35,7 +35,7 @@ class GroundedAnswerTests(unittest.TestCase):
 
         self.assertIn("стр. 254", answer)
         self.assertNotIn("стр. 841", answer)
-        self.assertNotIn("Барабанная мельница представляет собой", answer)
+        self.assertIn("Барабанная мельница представляет собой", answer)
 
     def setUp(self):
         self.service = AIChatService.__new__(AIChatService)
@@ -69,7 +69,7 @@ class GroundedAnswerTests(unittest.TestCase):
         )
 
         self.assertNotIn("В учебнике сказано:", answer)
-        self.assertIn("стр. 255", answer)
+        self.assertNotIn("стр. 255", answer)
         self.assertIn("стр. 254", answer)
         self.assertNotIn("Схема процесса", answer)
 
@@ -180,7 +180,7 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Поздний ответ", answer)
         self.assertEqual(len(calls), 2)
 
-    async def test_empty_qwen_answer_falls_back_to_page_links_without_raw_excerpt(self):
+    async def test_empty_qwen_answer_falls_back_to_source_summary(self):
         service = AIChatService.__new__(AIChatService)
         service.db = object()
         service.user_histories = {}
@@ -206,7 +206,7 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertIn("стр. 254", answer)
-        self.assertNotIn("Барабанная мельница представляет собой", answer)
+        self.assertIn("Барабанная мельница представляет собой", answer)
 
     async def test_definition_includes_the_start_of_the_retrieved_section(self):
         service = AIChatService.__new__(AIChatService)

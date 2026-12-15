@@ -17,6 +17,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
 
+from .rag_summary import extract_summary
 from .rag_index import resolve_index
 from .rag_retrieval import BM25Index, document_key
 from .rag_reranker import candidate_limit, rerank_results
@@ -536,7 +537,11 @@ class AIChatService:
     def _fallback_answer_from_results(
         self, results: List[Dict], question: str = ""
     ) -> str:
-        """Return verified textbook pages when Qwen cannot produce a grounded answer."""
+        """Summarize supporting sentences when Qwen cannot produce a grounded answer."""
+        summary = extract_summary(question, results, self._build_citation)
+        if summary:
+            return summary
+
         stopwords = {
             "что", "такое", "как", "это", "этот", "эта", "эти", "для",
             "при", "над", "под", "или", "чтобы", "собой", "представляет",
