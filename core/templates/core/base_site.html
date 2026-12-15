@@ -13,11 +13,12 @@
     {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}site-page{% endblock %}">
+    <a class="skip-link" href="#main-content">Перейти к содержимому</a>
     {% include "core/partials/site_brand.html" %}
     {% include "core/partials/site_navigation.html" %}
-    <div class="site-layout">
+    <main class="site-layout" id="main-content" tabindex="-1">
         {% block content %}{% endblock %}
-    </div>
+    </main>
     {% block footer %}{% include "core/partials/site_footer.html" %}{% endblock %}
     {% block scripts %}{% endblock %}
 </body>

@@ -189,3 +189,18 @@ body.site-page {
     .nav-bar__links a { font-size: 13px; }
     .site-footer { padding-right: 8px; padding-left: 8px; }
 }
+
+.skip-link {
+    position: fixed;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 10000;
+    padding: 0.6rem 1rem;
+    color: #fff;
+    background: var(--brand-primary-dark);
+    transform: translateY(-200%);
+}
+
+.skip-link:focus {
+    transform: translateY(0);
+}
