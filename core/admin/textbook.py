@@ -111,6 +111,11 @@ class TextbookAdmin(admin.ModelAdmin):
         response['Cache-Control'] = 'private, no-store'
         return response
 
+    @staticmethod
+    def _can_activate(textbook):
+        return bool(textbook.file and textbook.page_count and textbook.page_count > 0
+                    and textbook.file.storage.exists(textbook.file.name))
+
     @require_http_methods(['GET', 'POST'])
     def activate_textbook(self, request, pk):
         textbook = get_object_or_404(Textbook, pk=pk)
@@ -118,6 +123,9 @@ class TextbookAdmin(admin.ModelAdmin):
             raise PermissionDenied
 
         if request.method == 'POST':
+            if not self._can_activate(textbook):
+                self.message_user(request, 'Файл учебника недоступен или не содержит страниц.', level=messages.ERROR)
+                return redirect('admin:core_textbook_changelist')
             with transaction.atomic():
                 textbook.is_active = True
                 textbook.save(update_fields=['is_active'])
@@ -160,6 +168,9 @@ class TextbookAdmin(admin.ModelAdmin):
             return
 
         textbook = selected[0]
+        if not self._can_activate(textbook):
+            self.message_user(request, 'Файл учебника недоступен или не содержит страниц.', level=messages.ERROR)
+            return
         with transaction.atomic():
             textbook.is_active = True
             textbook.save(update_fields=['is_active'])

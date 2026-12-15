@@ -2,6 +2,8 @@ import os
 
 from django import forms
 from django.core.exceptions import ValidationError
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from ..models import Equipment, News, Textbook
 
@@ -10,6 +12,14 @@ class TextbookAdminForm(forms.ModelForm):
     class Meta:
         model = Textbook
         fields = '__all__'
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get('is_active') and 'is_active' in self.changed_data and 'file' not in self.changed_data:
+            source = cleaned.get('file')
+            if not source or not self.instance.page_count or not source.storage.exists(source.name):
+                self.add_error('is_active', 'Файл учебника недоступен или не содержит страниц.')
+        return cleaned
 
     def clean_file(self):
         uploaded_file = self.cleaned_data.get('file')
@@ -30,6 +40,15 @@ class TextbookAdminForm(forms.ModelForm):
             file_obj.seek(current_position)
         if b'%PDF-' not in header:
             raise ValidationError('Файл не похож на PDF-документ.')
+        try:
+            file_obj.seek(0)
+            reader = PdfReader(file_obj)
+            if reader.is_encrypted or not len(reader.pages):
+                raise ValidationError('Загрузите незашифрованный PDF с хотя бы одной страницей.')
+        except (PdfReadError, OSError, ValueError, EOFError) as exc:
+            raise ValidationError('Не удалось прочитать PDF-документ.') from exc
+        finally:
+            file_obj.seek(current_position)
         return uploaded_file
 
 class NewsAdminForm(forms.ModelForm):
