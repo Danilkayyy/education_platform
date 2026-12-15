@@ -77,15 +77,23 @@ def extract_page_pdf(page_number: int, pdf_path: Optional[str] = None) -> bytes:
 class PageCacheBusyError(RuntimeError):
     """Raised when another request is still generating the same PDF page."""
 
+def pdf_cache_version(path) -> str:
+    """Identify the exact active PDF used to generate a cached page."""
+    stat = os.stat(path)
+    version_data = f'{stat.st_mtime_ns}:{stat.st_size}:{stat.st_ino}'.encode()
+    return hashlib.sha256(version_data).hexdigest()[:20]
+
+
 def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tuple[Path, str]:
     """Generate a versioned private page file once; Nginx serves its bytes."""
     source = pdf_path or get_textbook_pdf_path()
     if not os.path.exists(source):
         raise FileNotFoundError(f'PDF not found: {source}')
 
-    stat = os.stat(source)
-    version_data = f'{stat.st_mtime_ns}:{stat.st_size}:{stat.st_ino}'.encode()
-    version = hashlib.sha256(version_data).hexdigest()[:20]
+    page_number = int(page_number)
+    if page_number < 1:
+        raise ValueError('Page number must be positive')
+    version = pdf_cache_version(source)
     cache_dir = Path(settings.PRIVATE_CACHE_ROOT) / 'textbook-pages' / version
     cache_dir.mkdir(parents=True, exist_ok=True, mode=0o750)
     target = cache_dir / f'page-{int(page_number):05d}.pdf'
@@ -124,6 +132,12 @@ def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tu
                 _write_page_pdf(page_number, source, output_file)
                 output_file.flush()
                 os.fsync(output_file.fileno())
+            try:
+                current_version = pdf_cache_version(source)
+            except FileNotFoundError as exc:
+                raise PageCacheBusyError('Active PDF changed during page generation') from exc
+            if current_version != version:
+                raise PageCacheBusyError('Active PDF changed during page generation')
             os.chmod(temporary_name, 0o640)
             os.replace(temporary_name, target)
         finally:

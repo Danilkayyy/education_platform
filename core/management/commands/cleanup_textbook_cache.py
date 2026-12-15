@@ -1,6 +1,5 @@
 """Remove obsolete private PDF page caches and enforce a disk quota."""
 
-import hashlib
 import re
 import shutil
 import time
@@ -9,18 +8,12 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from core.pdf_security import get_textbook_pdf_path
+from core.pdf_security import get_textbook_pdf_path, pdf_cache_version
 
 
 VERSION_RE = re.compile(r"^[0-9a-f]{20}$")
 PAGE_RE = re.compile(r"^page-\d{5}\.pdf$")
 DEFAULT_MAX_BYTES = 5 * 1024**3
-
-
-def _current_version(pdf_path: Path) -> str:
-    stat = pdf_path.stat()
-    version_data = f"{stat.st_mtime_ns}:{stat.st_size}:{stat.st_ino}".encode()
-    return hashlib.sha256(version_data).hexdigest()[:20]
 
 
 class Command(BaseCommand):
@@ -50,7 +43,7 @@ class Command(BaseCommand):
         if not cache_root.is_dir():
             raise CommandError("Textbook page cache path is not a directory")
 
-        active_version = _current_version(pdf_path)
+        active_version = pdf_cache_version(pdf_path)
         removed_dirs = 0
         removed_bytes = 0
 
@@ -61,6 +54,12 @@ class Command(BaseCommand):
                 continue
             if version_dir.name == active_version:
                 continue
+            # Do not remove a cache that became active while cleanup was running.
+            try:
+                if pdf_cache_version(pdf_path) != active_version:
+                    raise CommandError('Active PDF changed during cleanup; retry later')
+            except FileNotFoundError as exc:
+                raise CommandError('Active PDF disappeared during cleanup') from exc
 
             size = self._directory_size(version_dir)
             if not options["dry_run"]:

@@ -90,3 +90,34 @@ class PdfPageCacheLockTests(SimpleTestCase):
             self.assertEqual(first, second)
             write_page.assert_called_once()
             lock.acquire.assert_not_called()
+
+    def test_replaced_pdf_is_never_published_under_the_old_version(self):
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = root / "source.pdf"
+            source.write_bytes(b"old source")
+            lock = Mock()
+            lock.acquire.return_value = True
+
+            def replace_source(number, path, output):
+                output.write(b"page")
+                source.write_bytes(b"new source with a different size")
+
+            with override_settings(PRIVATE_CACHE_ROOT=str(root / "cache")):
+                with patch("core.pdf_security.cache.lock", return_value=lock, create=True):
+                    with patch("core.pdf_security._write_page_pdf", side_effect=replace_source):
+                        with self.assertRaises(PageCacheBusyError):
+                            get_cached_page_path(1, str(source))
+            self.assertEqual(list((root / "cache").rglob("page-*.pdf")), [])
+            self.assertEqual(list((root / "cache").rglob(".page-*")), [])
+            lock.release.assert_called_once()
+
+    def test_invalid_page_does_not_create_cache_directory(self):
+        with TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source = root / "source.pdf"
+            source.write_bytes(b"source")
+            with override_settings(PRIVATE_CACHE_ROOT=str(root / "cache")):
+                with self.assertRaises(ValueError):
+                    get_cached_page_path(0, str(source))
+            self.assertFalse((root / "cache").exists())
