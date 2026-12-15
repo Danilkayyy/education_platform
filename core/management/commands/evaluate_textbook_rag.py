@@ -14,6 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 from core.ai_chat import (AIChatService, AI_DENSE_SEARCH_CANDIDATES, AI_LEXICAL_SEARCH_CANDIDATES,
                           AI_LEXICAL_RRF_WEIGHT, RRF_RANK_CONSTANT)
 from core.rag_reranker import reranker_config
+from core.rag_reports import write_report
 
 
 def _rank(results, field, target):
@@ -142,7 +143,5 @@ class Command(BaseCommand):
         }
         rendered = json.dumps(summary, ensure_ascii=False, indent=2)
         if options.get("output"):
-            output_path = Path(options["output"])
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            output_path.write_text(rendered + "\n", encoding="utf-8")
+            write_report(options["output"], rendered + "\n")
         self.stdout.write(rendered)
