@@ -402,14 +402,23 @@ def _chunk_paragraphs(paragraphs: List[str], chunk_size: int, chunk_overlap: int
             continue
 
         start = 0
-        step = max(1, chunk_size - chunk_overlap)
         while start < len(paragraph):
-            piece = paragraph[start:start + chunk_size].strip()
+            end = min(start + chunk_size, len(paragraph))
+            if end < len(paragraph):
+                boundary = paragraph.rfind(' ', start, end + 1)
+                if boundary > start + chunk_size // 2:
+                    end = boundary
+            piece = paragraph[start:end].strip()
             if piece:
                 chunks.append(piece)
-            if start + chunk_size >= len(paragraph):
+            if end == len(paragraph):
                 break
-            start += step
+            next_start = max(start + 1, end - chunk_overlap)
+            if next_start > 0 and not paragraph[next_start - 1].isspace():
+                boundary = paragraph.find(' ', next_start, end)
+                if boundary != -1:
+                    next_start = boundary + 1
+            start = next_start
         current = ""
 
     if current:
