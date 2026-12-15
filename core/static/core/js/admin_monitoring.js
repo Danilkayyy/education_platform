@@ -192,9 +192,14 @@
     renderLoadTest(data.load_test);
     const lastUpdated = document.getElementById('monitoring-last-updated');
     if (lastUpdated) {
-      const parsed = data.updated_at ? new Date(data.updated_at) : new Date();
-      lastUpdated.dateTime = parsed.toISOString();
-      lastUpdated.textContent = parsed.toLocaleTimeString();
+      const parsed = window.MonitoringRequests.parseTimestamp(data.updated_at);
+      if (parsed) {
+        lastUpdated.dateTime = parsed.toISOString();
+        lastUpdated.textContent = parsed.toLocaleTimeString();
+      } else {
+        lastUpdated.removeAttribute('datetime');
+        lastUpdated.textContent = '—';
+      }
     }
 
     const timestamp = Date.now();

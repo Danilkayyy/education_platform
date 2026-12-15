@@ -74,5 +74,11 @@
     })).filter((point) => Number.isFinite(point.time)).sort((a, b) => a.time - b.time);
   }
 
-  return { requestJson, createPoller, metricValue, chartSamples };
+  function parseTimestamp(value) {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? date : null;
+  }
+
+  return { requestJson, createPoller, metricValue, chartSamples, parseTimestamp };
 });

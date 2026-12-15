@@ -61,3 +61,10 @@ test('chart samples retain timestamps and gaps in time order', () => {
   assert.deepEqual(chartSamples([{ time: 20, value: null }, { time: 10, value: 5 }, { value: 1 }]),
     [{ time: 10, value: 5 }, { time: 20, value: null }]);
 });
+
+test('invalid update timestamps do not break metric rendering', () => {
+  const { parseTimestamp } = require('../../core/static/core/js/monitoring-requests.js');
+  assert.equal(parseTimestamp('invalid'), null);
+  assert.equal(parseTimestamp(null), null);
+  assert.equal(parseTimestamp('2026-01-01T00:00:00Z').toISOString(), '2026-01-01T00:00:00.000Z');
+});
