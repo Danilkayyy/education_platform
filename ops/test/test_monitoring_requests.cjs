@@ -55,3 +55,9 @@ test('missing metrics do not become zero-valued chart samples', () => {
   assert.equal(metricValue('NaN'), null);
   assert.equal(metricValue('0'), 0);
 });
+
+test('chart samples retain timestamps and gaps in time order', () => {
+  const { chartSamples } = require('../../core/static/core/js/monitoring-requests.js');
+  assert.deepEqual(chartSamples([{ time: 20, value: null }, { time: 10, value: 5 }, { value: 1 }]),
+    [{ time: 10, value: 5 }, { time: 20, value: null }]);
+});

@@ -67,5 +67,12 @@
     return Number.isFinite(number) ? number : null;
   }
 
-  return { requestJson, createPoller, metricValue };
+  function chartSamples(series) {
+    return (Array.isArray(series) ? series : []).map((point) => ({
+      time: point && typeof point.time === 'number' ? point.time : NaN,
+      value: metricValue(point && point.value),
+    })).filter((point) => Number.isFinite(point.time)).sort((a, b) => a.time - b.time);
+  }
+
+  return { requestJson, createPoller, metricValue, chartSamples };
 });

@@ -43,19 +43,21 @@
       context.fillText(`${tick}%`, 2, y);
     });
 
-    const values = series.map((point) => window.MonitoringRequests.metricValue(point.value));
-    if (values.filter((value) => value !== null).length < 2) {
+    const values = window.MonitoringRequests.chartSamples(series);
+    if (values.filter((point) => point.value !== null).length < 2) {
       context.fillText('Ожидание точек мониторинга', left + 8, top + plotHeight / 2);
       return;
     }
     context.strokeStyle = colors[seriesName] || '#3157aa';
     context.lineWidth = 2;
     context.beginPath();
+    const firstTime = values[0].time;
+    const duration = Math.max(1, values[values.length - 1].time - firstTime);
     let connected = false;
-    values.forEach((value, index) => {
-      if (value === null) { connected = false; return; }
-      const x = left + plotWidth * index / (values.length - 1);
-      const y = top + plotHeight * (1 - Math.max(0, Math.min(100, value)) / 100);
+    values.forEach((point) => {
+      if (point.value === null) { connected = false; return; }
+      const x = left + plotWidth * (point.time - firstTime) / duration;
+      const y = top + plotHeight * (1 - Math.max(0, Math.min(100, point.value)) / 100);
       if (connected) context.lineTo(x, y); else context.moveTo(x, y);
       connected = true;
     });
@@ -201,7 +203,7 @@
       if (numeric === null) return;
       chartData[key] = chartData[key] || [];
       chartData[key].push({ time: timestamp, value: numeric });
-      if (chartData[key].length > 3600) chartData[key].splice(0, chartData[key].length - 3600);
+      chartData[key] = chartData[key].filter((point) => point.time >= timestamp - 3600000).slice(-4000);
     });
     try { redraw(); } catch (_) { /* A chart issue must not hide live metric updates. */ }
     setMonitoringError(Boolean(data.monitoring_error));
