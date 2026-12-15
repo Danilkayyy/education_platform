@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelFormat } from './model-format.js';
 
 const modal = document.getElementById('viewerModal');
 const stage = document.getElementById('viewerContainer');
@@ -50,6 +51,27 @@ function hideLoading() {
     if (loading) loading.hidden = true;
 }
 
+function disposeObject(root) {
+    const geometries = new Set();
+    const materials = new Set();
+    const textures = new Set();
+    root.traverse(object => {
+        if (object.geometry) geometries.add(object.geometry);
+        if (object.material) {
+            (Array.isArray(object.material) ? object.material : [object.material])
+                .filter(Boolean).forEach(material => materials.add(material));
+        }
+    });
+    materials.forEach(material => {
+        Object.values(material).forEach(value => {
+            if (value && value.isTexture) textures.add(value);
+        });
+    });
+    textures.forEach(texture => texture.dispose());
+    materials.forEach(material => material.dispose());
+    geometries.forEach(geometry => geometry.dispose());
+}
+
 function disposeScene() {
     if (animationFrame) cancelAnimationFrame(animationFrame);
     if (explodeFrame) cancelAnimationFrame(explodeFrame);
@@ -64,22 +86,8 @@ function disposeScene() {
         renderer.domElement.removeEventListener('pointerleave', hideTooltip);
     }
     if (controls) controls.dispose();
-    if (scene) {
-        scene.traverse(function (object) {
-            if (object.geometry && object.geometry.dispose) object.geometry.dispose();
-            if (object.material) {
-                const materials = Array.isArray(object.material) ? object.material : [object.material];
-                materials.forEach(function (material) {
-                    if (!material) return;
-                    Object.keys(material).forEach(function (key) {
-                        const value = material[key];
-                        if (value && value.isTexture && value.dispose) value.dispose();
-                    });
-                    if (material && material.dispose) material.dispose();
-                });
-            }
-        });
-    }
+    if (scene) disposeObject(scene);
+
     if (renderer) {
         renderer.dispose();
         if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
@@ -499,6 +507,24 @@ function renderLoop() {
     animationFrame = requestAnimationFrame(renderLoop);
 }
 
+async function loadModel(url, onProgress) {
+    const format = modelFormat(url);
+    let loader;
+    if (format === 'gltf') loader = new GLTFLoader();
+    else if (format === 'obj') {
+        const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js');
+        loader = new OBJLoader();
+    } else if (format === 'fbx') {
+        const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js');
+        loader = new FBXLoader();
+    } else {
+        throw new Error('Unsupported model format');
+    }
+    return new Promise((resolve, reject) => {
+        loader.load(url, asset => resolve(format === 'gltf' ? asset.scene : asset), onProgress, reject);
+    });
+}
+
 function showLoadError(modelUrl) {
     setLoading('Не удалось открыть эту 3D-модель. Попробуйте обновить страницу.', true);
     const download = document.createElement('a');
@@ -530,15 +556,20 @@ window.open3DViewer = function (modelUrl, modelTitle) {
     loading.hidden = false;
     configureRenderer();
 
-    const loader = new GLTFLoader();
     const activeLoad = ++loadToken;
-    loader.load(
-        modelUrl,
-        function (gltf) {
+    loadModel(modelUrl, function (event) {
             if (activeLoad !== loadToken || !modal.classList.contains('is-open')) return;
+            if (event.lengthComputable && event.total > 0) {
+                setLoading('Загрузка модели: ' + Math.round(event.loaded / event.total * 100) + '%', false);
+            } else {
+                setLoading('Загрузка 3D-модели…', false);
+            }
+        }).then(
+        function (model) {
+            if (activeLoad !== loadToken || !modal.classList.contains('is-open')) { disposeObject(model); return; }
             currentModel = new THREE.Group();
             currentModel.name = 'Equipment model';
-            currentModel.add(gltf.scene);
+            currentModel.add(model);
             const sourceBounds = new THREE.Box3().setFromObject(currentModel);
             const sourceSize = sourceBounds.getSize(new THREE.Vector3());
             const sourceCenter = sourceBounds.getCenter(new THREE.Vector3());
@@ -554,13 +585,13 @@ window.open3DViewer = function (modelUrl, modelTitle) {
             scene.add(currentModel);
             currentModel.updateMatrixWorld(true);
             const modelMeshes = [];
-            gltf.scene.traverse(function (object) {
+            model.traverse(function (object) {
                 if (object.isMesh) modelMeshes.push(object);
             });
             modelMeshes.forEach(function (mesh) {
                 currentModel.attach(mesh);
             });
-            currentModel.remove(gltf.scene);
+            currentModel.remove(model);
             currentModel.updateMatrixWorld(true);
             modelBounds = new THREE.Box3().setFromObject(currentModel);
             modelBounds.getCenter(modelCenter);
@@ -578,14 +609,6 @@ window.open3DViewer = function (modelUrl, modelTitle) {
             frameModel();
             hideLoading();
             renderLoop();
-        },
-        function (event) {
-            if (activeLoad !== loadToken || !modal.classList.contains('is-open')) return;
-            if (event.lengthComputable && event.total > 0) {
-                setLoading('Загрузка модели: ' + Math.round(event.loaded / event.total * 100) + '%', false);
-            } else {
-                setLoading('Загрузка 3D-модели…', false);
-            }
         },
         function () {
             if (activeLoad !== loadToken || !modal.classList.contains('is-open')) return;
