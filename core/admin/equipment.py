@@ -1,4 +1,5 @@
 from django.contrib import admin, messages
+from django.db import transaction
 
 from ..models import Equipment
 from .forms import EquipmentAdminForm
@@ -162,6 +163,25 @@ class EquipmentAdmin(admin.ModelAdmin):
                 message,
                 level=messages.SUCCESS if success else messages.ERROR,
             )
+
+    def _refresh_bookmarks_after_delete(self, request):
+        def refresh():
+            success, message = Equipment.rebuild_pdf_bookmarks()
+            self.message_user(request, message, level=messages.SUCCESS if success else messages.ERROR)
+
+        transaction.on_commit(refresh)
+
+    def delete_model(self, request, obj):
+        has_bookmark = bool(obj.bookmark_name)
+        super().delete_model(request, obj)
+        if has_bookmark:
+            self._refresh_bookmarks_after_delete(request)
+
+    def delete_queryset(self, request, queryset):
+        has_bookmarks = queryset.exclude(bookmark_name__isnull=True).exclude(bookmark_name='').exists()
+        super().delete_queryset(request, queryset)
+        if has_bookmarks:
+            self._refresh_bookmarks_after_delete(request)
 
     def get_bookmark_info(self, obj):
         if obj.bookmark_display_name:

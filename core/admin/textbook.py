@@ -143,11 +143,12 @@ class TextbookAdmin(admin.ModelAdmin):
     actions = ['activate_selected']
 
     def activate_selected(self, request, queryset):
-        if queryset.count() > 1:
-            self.message_user(request, "Выберите только один учебник для активации", level='ERROR')
+        selected = list(queryset[:2])
+        if len(selected) != 1:
+            self.message_user(request, "Выберите только один учебник для активации", level=messages.ERROR)
             return
 
-        textbook = queryset.first()
+        textbook = selected[0]
         with transaction.atomic():
             Textbook.objects.exclude(pk=textbook.pk).update(is_active=False)
             textbook.is_active = True
