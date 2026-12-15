@@ -93,3 +93,12 @@ test('expired sessions show a sign-in message', async () => {
     await flush();
     assert.match(app.element('pdfErrorBanner').textContent, /Войдите/);
 });
+
+test('a replaced textbook asks the reader to reload', async () => {
+    const app = browser();
+    await flush();
+    app.resolveResponse({ status: 409, ok: false });
+    await flush();
+    assert.match(app.element('pdfErrorBanner').textContent, /Обновите страницу/);
+    assert.deepEqual(app.rendered, []);
+});
