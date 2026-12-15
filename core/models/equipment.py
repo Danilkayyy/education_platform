@@ -1,13 +1,40 @@
 import logging
 import os
 import shutil
+import stat
 import tempfile
 
 from django.conf import settings
 from django.db import models
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, NameObject
 
 logger = logging.getLogger(__name__)
+
+
+def _remove_named_destinations(writer, names):
+    """Remove managed names from a PDF name tree, preserving unrelated entries."""
+    name_dict = writer.root_object.get("/Names")
+    if name_dict is None:
+        return
+    name_dict = name_dict.get_object()
+    dest_tree = name_dict.get("/Dests")
+    if dest_tree is None:
+        return
+    dest_tree = dest_tree.get_object()
+
+    def entries(node):
+        node = node.get_object()
+        pairs = node.get("/Names", [])
+        yield from zip(pairs[::2], pairs[1::2])
+        for child in node.get("/Kids", []):
+            yield from entries(child)
+
+    retained = [(key, value) for key, value in entries(dest_tree) if str(key) not in names]
+    retained.sort(key=lambda pair: str(pair[0]))
+    dest_tree.pop("/Kids", None)
+    dest_tree.pop("/Limits", None)
+    dest_tree[NameObject("/Names")] = ArrayObject([item for pair in retained for item in pair])
 
 
 class Equipment(models.Model):
@@ -74,12 +101,19 @@ class Equipment(models.Model):
             reader = PdfReader(pdf_path)
             page_count = len(reader.pages)
             writer = PdfWriter()
-            for page in reader.pages:
-                writer.add_page(page)
+            # Preserve the textbook outline, metadata and existing destinations.
+            writer.clone_document_from_reader(reader)
             added_count = 0
             invalid_count = 0
             bookmarks = cls.objects.exclude(bookmark_name__isnull=True).exclude(bookmark_name='')
-            for equipment in bookmarks.only('bookmark_name', 'bookmark_page').iterator():
+            bookmarks = list(bookmarks.only('bookmark_name', 'bookmark_page').order_by('pk'))
+            _remove_named_destinations(writer, {item.bookmark_name for item in bookmarks})
+            seen_names = set()
+            for equipment in bookmarks:
+                if equipment.bookmark_name in seen_names:
+                    invalid_count += 1
+                    continue
+                seen_names.add(equipment.bookmark_name)
                 if equipment.bookmark_page and 1 <= equipment.bookmark_page <= page_count:
                     writer.add_named_destination(equipment.bookmark_name, equipment.bookmark_page - 1)
                     added_count += 1
@@ -92,6 +126,9 @@ class Equipment(models.Model):
             os.close(descriptor)
             with open(temporary_path, 'wb') as output_file:
                 writer.write(output_file)
+                output_file.flush()
+                os.fsync(output_file.fileno())
+            os.chmod(temporary_path, stat.S_IMODE(os.stat(pdf_path).st_mode))
             os.replace(temporary_path, pdf_path)
 
             message = f"Обновлено закладок: {added_count}."
