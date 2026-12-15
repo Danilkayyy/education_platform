@@ -11,7 +11,8 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from core.ai_chat import AIChatService
+from core.ai_chat import (AIChatService, AI_DENSE_SEARCH_CANDIDATES, AI_LEXICAL_SEARCH_CANDIDATES,
+                          AI_LEXICAL_RRF_WEIGHT, RRF_RANK_CONSTANT)
 from core.rag_reranker import reranker_config
 
 
@@ -110,6 +111,10 @@ class Command(BaseCommand):
             "benchmark_version": benchmark.get("version"),
             "benchmark_sha256": hashlib.sha256(benchmark_bytes).hexdigest(),
             "index_generation": service._index_version,
+            "retrieval_profile": {"dense_candidates": AI_DENSE_SEARCH_CANDIDATES,
+                                  "lexical_candidates": AI_LEXICAL_SEARCH_CANDIDATES,
+                                  "lexical_weight": AI_LEXICAL_RRF_WEIGHT,
+                                  "rrf_constant": RRF_RANK_CONSTANT},
             "gold_definition": benchmark.get("gold_definition"),
             "queries": len(questions),
             "search_cache_enabled": options["use_cache"],
