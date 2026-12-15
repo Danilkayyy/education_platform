@@ -15,3 +15,8 @@ class CatalogSearchTests(TestCase):
         Equipment.objects.create(name='Насос')
         response = self.client.get(reverse('catalog'), {'q': 'насос турбина'})
         self.assertEqual(response.context['page_obj'].paginator.count, 0)
+
+    def test_search_finds_equipment_by_bookmark_name(self):
+        equipment = Equipment.objects.create(name='Аппарат', bookmark_name='Циклонный сепаратор')
+        response = self.client.get(reverse('catalog'), {'q': 'циклонный сепаратор'})
+        self.assertIn(equipment, response.context['page_obj'].object_list)

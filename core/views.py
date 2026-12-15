@@ -337,7 +337,7 @@ def catalog(request):
     search_query = (request.GET.get('q') or '').strip()[:200]
     if search_query:
         fields = (
-            'name', 'short_description', 'full_description', 'description',
+            'name', 'bookmark_name', 'short_description', 'full_description', 'description',
             'functional_type', 'process_level1', 'process_level2', 'construction_features',
         )
         terms = list(dict.fromkeys(search_query.split()))
