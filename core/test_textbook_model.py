@@ -71,3 +71,14 @@ class TextbookSaveTests(TestCase):
             book.refresh_from_db()
             self.assertEqual(book.page_count, 2)
             self.assertEqual(len(PdfReader(Path(directory) / "textbook" / "base.pdf").pages), 2)
+
+    def test_partial_save_does_not_activate_an_unsaved_flag(self):
+        active = Textbook.objects.create(title="Первый", file="", is_active=True)
+        other = Textbook.objects.create(title="Второй", file="", is_active=False)
+        other.is_active = True
+        other.title = "Изменённый"
+        other.save(update_fields={"title"})
+        active.refresh_from_db()
+        other.refresh_from_db()
+        self.assertTrue(active.is_active)
+        self.assertFalse(other.is_active)

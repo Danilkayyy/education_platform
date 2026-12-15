@@ -4,10 +4,13 @@ import shutil
 import tempfile
 
 from django.conf import settings
-from django.db import models, transaction
+from django.db import connection, models, transaction
 from pypdf import PdfReader
 
 logger = logging.getLogger(__name__)
+
+# Serialize active-book changes even when the table is initially empty.
+_TEXTBOOK_ACTIVATION_LOCK = 0x4454424B
 
 
 class Textbook(models.Model):
@@ -63,6 +66,9 @@ class Textbook(models.Model):
 
     @transaction.atomic
     def save(self, *args, **kwargs):
+        if connection.vendor == 'postgresql':
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT pg_advisory_xact_lock(%s)', [_TEXTBOOK_ACTIVATION_LOCK])
         previous = None
         if self.pk:
             previous = Textbook.objects.filter(pk=self.pk).values('is_active', 'file').first()
@@ -76,12 +82,14 @@ class Textbook(models.Model):
         )
         if file_changed and update_fields is not None:
             kwargs['update_fields'] = set(update_fields) | {'page_count', 'file_size'}
+        active_is_saved = update_fields is None or 'is_active' in update_fields
+        effective_active = self.is_active if active_is_saved or previous is None else previous['is_active']
         should_sync_pdf = bool(
-            self.is_active and (previous is None or not previous['is_active'] or file_changed)
+            effective_active and (previous is None or not previous['is_active'] or file_changed)
         )
 
         # If this textbook becomes active, deactivate the other versions.
-        if self.is_active:
+        if effective_active:
             Textbook.objects.filter(is_active=True).exclude(pk=self.pk).update(is_active=False)
 
         if self.file and file_changed:
@@ -103,14 +111,15 @@ class Textbook(models.Model):
         super().save(*args, **kwargs)
 
         # Only copy when activating or replacing the active PDF, and replace it atomically.
-        if should_sync_pdf and self.file:
+        source_name = self.file.name if file_is_saved or previous is None else previous['file']
+        if should_sync_pdf and source_name:
             base_path = os.path.join(settings.MEDIA_ROOT, 'textbook', 'base.pdf')
             base_directory = os.path.dirname(base_path)
             os.makedirs(base_directory, exist_ok=True)
             descriptor, temporary_path = tempfile.mkstemp(prefix='.base-', suffix='.pdf', dir=base_directory)
             os.close(descriptor)
             try:
-                shutil.copy2(self.file.path, temporary_path)
+                shutil.copy2(self.file.storage.path(source_name), temporary_path)
                 os.replace(temporary_path, base_path)
             finally:
                 if os.path.exists(temporary_path):

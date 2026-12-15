@@ -119,7 +119,6 @@ class TextbookAdmin(admin.ModelAdmin):
 
         if request.method == 'POST':
             with transaction.atomic():
-                Textbook.objects.exclude(pk=textbook.pk).update(is_active=False)
                 textbook.is_active = True
                 textbook.save(update_fields=['is_active'])
             self.message_user(request, f"Учебник «{textbook.title}» активирован.", level=messages.SUCCESS)
@@ -150,7 +149,6 @@ class TextbookAdmin(admin.ModelAdmin):
 
         textbook = selected[0]
         with transaction.atomic():
-            Textbook.objects.exclude(pk=textbook.pk).update(is_active=False)
             textbook.is_active = True
             textbook.save(update_fields=['is_active'])
         self.message_user(request, f"✅ Учебник '{textbook.title}' активирован")
