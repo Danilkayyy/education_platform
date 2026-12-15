@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from contextlib import contextmanager
 import re
+import threading
 
 from django.core.cache import cache
 
@@ -16,6 +17,8 @@ _CONTROL_LOCK_KEY = 'monitoring:load-test:control-lock:v1'
 JOURNAL_KEY = 'monitoring:journal:events:v1'
 JOURNAL_LIMIT = 200
 JOURNAL_TTL_SECONDS = 7 * 24 * 60 * 60
+_JOURNAL_LOCK_KEY = 'monitoring:journal:lock:v1'
+_LOCAL_JOURNAL_LOCK = threading.Lock()
 
 _SECRET_ASSIGNMENT = re.compile(
     r'(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)\b'
@@ -37,20 +40,50 @@ def stop_key(run_id):
     return f'{_STOP_PREFIX}{run_id}'
 
 
+_STANDALONE_TOKEN = re.compile(r'\bsk-[A-Za-z0-9_-]{12,}\b')
+_JWT = re.compile(r'\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b')
+
+
+def _redact(value):
+    text = ' '.join(str(value).split())
+    text = _BEARER_VALUE.sub('Bearer [скрыто]', text)
+    text = _SECRET_ASSIGNMENT.sub(r'\1\2[скрыто]', text)
+    text = _URL_CREDENTIALS.sub(r'\1[скрыто]\2', text)
+    text = _STANDALONE_TOKEN.sub('[скрыто]', text)
+    return _JWT.sub('[скрыто]', text)
+
+
+@contextmanager
+def _journal_lock():
+    factory = getattr(cache, 'lock', None)
+    if not callable(factory):
+        with _LOCAL_JOURNAL_LOCK:
+            yield
+        return
+    lock = factory(_JOURNAL_LOCK_KEY, timeout=5, blocking_timeout=2)
+    if not lock.acquire(blocking=True):
+        raise TimeoutError('Could not acquire journal lock')
+    try:
+        yield
+    finally:
+        lock.release()
+
+
 def add_journal_event(level, source, message, run_id=None):
     entry = {
         'timestamp': datetime.now(timezone.utc).isoformat(),
         'level': level if level in {'info', 'warning', 'error'} else 'info',
-        'source': str(source)[:80],
-        'message': str(message)[:500],
+        'source': _redact(source)[:80],
+        'message': _redact(message)[:500],
         'run_id': str(run_id)[-8:] if run_id else '',
     }
     try:
-        entries = cache.get(JOURNAL_KEY, [])
-        if not isinstance(entries, list):
-            entries = []
-        entries.insert(0, entry)
-        cache.set(JOURNAL_KEY, entries[:JOURNAL_LIMIT], timeout=JOURNAL_TTL_SECONDS)
+        with _journal_lock():
+            entries = cache.get(JOURNAL_KEY, [])
+            if not isinstance(entries, list):
+                entries = []
+            entries.insert(0, entry)
+            cache.set(JOURNAL_KEY, entries[:JOURNAL_LIMIT], timeout=JOURNAL_TTL_SECONDS)
     except Exception:
         return False
     return True
@@ -61,19 +94,21 @@ def journal_events():
         entries = cache.get(JOURNAL_KEY, [])
     except Exception:
         return []
-    return entries[:JOURNAL_LIMIT] if isinstance(entries, list) else []
+    if not isinstance(entries, list):
+        return []
+    return [
+        dict(entry, source=_redact(entry.get('source', ''))[:80],
+             message=_redact(entry.get('message', ''))[:500])
+        for entry in entries[:JOURNAL_LIMIT] if isinstance(entry, dict)
+    ]
 
 
 def safe_exception_details(stage, exception):
-    message = str(exception).strip()
-    message = ' '.join(message.split())
-    message = _SECRET_ASSIGNMENT.sub(r'\1\2[скрыто]', message)
-    message = _BEARER_VALUE.sub('Bearer [скрыто]', message)
-    message = _URL_CREDENTIALS.sub(r'\1[скрыто]\2', message)
+    message = _redact(exception)
     details = f'{stage}: {type(exception).__name__}'
     if message:
         details += f' — {message}'
-    return details[:500]
+    return _redact(details)[:500]
 
 
 @contextmanager
