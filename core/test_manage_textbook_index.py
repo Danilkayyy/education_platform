@@ -5,12 +5,12 @@ from tempfile import TemporaryDirectory
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import SimpleTestCase
+from django.test import TestCase
 
 from .rag_index import resolve_index
 
 
-class ManageTextbookIndexTests(SimpleTestCase):
+class ManageTextbookIndexTests(TestCase):
     def make_generation(self, root, name):
         directory = root / 'generations' / name
         directory.mkdir(parents=True)

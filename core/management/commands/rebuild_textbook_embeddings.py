@@ -2,6 +2,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
+from core.index_build_lock import IndexBuildBusy, index_build_lock
 from core.textbook_embeddings import build_textbook_embeddings, validate_chunk_settings
 
 
@@ -23,11 +24,15 @@ class Command(BaseCommand):
         if pdf and not pdf.exists():
             raise CommandError(f"PDF file not found: {pdf}")
 
-        result = build_textbook_embeddings(
-            pdf_path=pdf,
-            chunk_size=options["chunk_size"],
-            chunk_overlap=options["chunk_overlap"],
-        )
+        try:
+            with index_build_lock():
+                result = build_textbook_embeddings(
+                    pdf_path=pdf,
+                    chunk_size=options["chunk_size"],
+                    chunk_overlap=options["chunk_overlap"],
+                )
+        except IndexBuildBusy as exc:
+            raise CommandError(str(exc)) from exc
 
         self.stdout.write(self.style.SUCCESS("Embeddings rebuilt successfully."))
         for key, value in result.items():

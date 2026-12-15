@@ -4,6 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from core.index_build_lock import IndexBuildBusy, index_build_lock
 from core.rag_index import generation_path, publish_index, read_index_manifest, resolve_index
 
 
@@ -27,8 +28,10 @@ class Command(BaseCommand):
                 directory, target = resolve_index(root)
             manifest = read_index_manifest(directory)
             if options['apply']:
-                publish_index(root, target)
-        except (OSError, ValueError) as exc:
+                with index_build_lock():
+                    manifest = read_index_manifest(directory)
+                    publish_index(root, target)
+        except (OSError, ValueError, IndexBuildBusy) as exc:
             raise CommandError(f'Cannot inspect or activate index: {exc}') from exc
         self.stdout.write(json.dumps({
             'generation': target, 'applied': bool(options['apply']), 'manifest': manifest,
