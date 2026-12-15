@@ -1,0 +1,17 @@
+from django.test import TestCase
+from django.urls import reverse
+
+from .models import Equipment
+
+
+class CatalogSearchTests(TestCase):
+    def test_terms_can_appear_in_different_order_and_fields(self):
+        item = Equipment.objects.create(name='Центробежный насос', short_description='Подача воды')
+        Equipment.objects.create(name='Шестерённый насос', short_description='Подача воды')
+        response = self.client.get(reverse('catalog'), {'q': 'насос центробежный воды'})
+        self.assertEqual(list(response.context['page_obj'].object_list), [item])
+
+    def test_every_term_is_required(self):
+        Equipment.objects.create(name='Насос')
+        response = self.client.get(reverse('catalog'), {'q': 'насос турбина'})
+        self.assertEqual(response.context['page_obj'].paginator.count, 0)

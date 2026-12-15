@@ -288,19 +288,19 @@ def catalog(request):
     # === ПОИСК ===
     search_query = (request.GET.get('q') or '').strip()[:200]
     if search_query:
-        search_filter = models.Q()
-        for field in (
-            'name',
-            'short_description',
-            'full_description',
-            'description',
-            'functional_type',
-            'process_level1',
-            'process_level2',
-            'construction_features',
-        ):
-            search_filter |= models.Q(**{f'{field}__icontains': search_query})
-        equipments = equipments.filter(search_filter)
+        fields = (
+            'name', 'short_description', 'full_description', 'description',
+            'functional_type', 'process_level1', 'process_level2', 'construction_features',
+        )
+        terms = list(dict.fromkeys(search_query.split()))
+        # Bound the number of OR clauses for unusually long input.
+        if len(terms) > 8:
+            terms = [search_query]
+        for term in terms:
+            term_filter = models.Q()
+            for field in fields:
+                term_filter |= models.Q(**{f'{field}__icontains': term})
+            equipments = equipments.filter(term_filter)
 
     feature_filter = (request.GET.get('feature') or '').strip().lower()
     feature_queries = {
