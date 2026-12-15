@@ -72,8 +72,8 @@ def _request_paths():
 
 async def _run_users(run_id, run_data, state, session_keys, request_data):
     paths, equipment_paths, model_paths, page_count = request_data
-    add_journal_event(
-        'info', 'Нагрузочный тест',
+    await asyncio.to_thread(
+        add_journal_event, 'info', 'Нагрузочный тест',
         'Подготовка завершена, начинаются HTTP-запросы.', run_id,
     )
     stop_event = asyncio.Event()
@@ -192,11 +192,11 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
             'started_at': _now(),
             'updated_at': _now(),
         })
-        cache.set(state_key(run_id), state, timeout=600)
+        await asyncio.to_thread(cache.set, state_key(run_id), state.copy(), timeout=600)
 
         stopped_early = False
         while time.monotonic() < deadline:
-            if cache.get(stop_key(run_id)):
+            if await asyncio.to_thread(cache.get, stop_key(run_id)):
                 state['status'] = 'stopping'
                 stopped_early = True
                 break
@@ -214,7 +214,7 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
                 ) if current_count else 0,
                 'updated_at': _now(),
             })
-            cache.set(state_key(run_id), state, timeout=600)
+            await asyncio.to_thread(cache.set, state_key(run_id), state.copy(), timeout=600)
             await asyncio.sleep(1)
 
         stop_event.set()
@@ -236,9 +236,9 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
         'finished_at': _now(),
         'updated_at': _now(),
     })
-    cache.set(state_key(run_id), state, timeout=600)
-    add_journal_event(
-        'warning' if stopped_early else 'info',
+    await asyncio.to_thread(cache.set, state_key(run_id), state.copy(), timeout=600)
+    await asyncio.to_thread(
+        add_journal_event, 'warning' if stopped_early else 'info',
         'Нагрузочный тест',
         f"Тест {'остановлен' if stopped_early else 'завершён'}: "
         f"запросов {stats['requests_total']}, ошибок {stats['errors']}.",
