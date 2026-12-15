@@ -9,7 +9,7 @@ from pathlib import Path
 
 class ProbeHandler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/login/":
+        if self.path == "/health/ready/":
             self.server.probe_headers = (self.headers["Host"], self.headers["X-Forwarded-Proto"])
             self.send_response(self.server.login_status)
             if self.server.login_status == 302:

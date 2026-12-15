@@ -4,7 +4,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
-from django.db import models, transaction
+from django.db import DatabaseError, connection, models, transaction
 from django.conf import settings
 from django.http import JsonResponse, HttpResponse, HttpResponseForbidden
 from django.urls import reverse
@@ -210,6 +210,20 @@ class RateLimitedLoginView(LoginView):
             # Without the checkbox, end the login session when the browser closes.
             self.request.session.set_expiry(0)
         return response
+
+
+@never_cache
+@require_GET
+def readiness(request):
+    """Check the dependencies required to serve authenticated web requests."""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+            cursor.fetchone()
+        cache.get('health:readiness:v1')
+    except (DatabaseError, RedisError, ConnectionInterrupted):
+        return JsonResponse({'status': 'unavailable'}, status=503)
+    return JsonResponse({'status': 'ok'})
 
 
 # ========== АВТОРИЗАЦИЯ ==========
