@@ -133,6 +133,10 @@ def _instant_query(name, expression):
     return name, value if math.isfinite(value) else None
 
 
+def _alert_text(value, default='', limit=1000):
+    return value[:limit] if isinstance(value, str) else default
+
+
 def _prometheus_alerts():
     data = _prometheus_data(f'{PROMETHEUS_URL}/api/v1/alerts')
     raw_alerts = data.get('alerts', [])
@@ -144,11 +148,11 @@ def _prometheus_alerts():
         labels = alert.get('labels') if isinstance(alert.get('labels'), dict) else {}
         annotations = alert.get('annotations') if isinstance(alert.get('annotations'), dict) else {}
         alerts.append({
-            'name': labels.get('alertname', 'Alert'),
-            'severity': labels.get('severity', 'warning'),
-            'state': alert.get('state', 'pending'),
-            'summary': annotations.get('summary', ''),
-            'description': annotations.get('description', ''),
+            'name': _alert_text(labels.get('alertname'), 'Alert', 200),
+            'severity': _alert_text(labels.get('severity'), 'warning', 40),
+            'state': _alert_text(alert.get('state'), 'pending', 40),
+            'summary': _alert_text(annotations.get('summary')),
+            'description': _alert_text(annotations.get('description')),
         })
     severity_order = {'critical': 0, 'warning': 1, 'info': 2}
     alerts.sort(key=lambda item: (severity_order.get(item['severity'], 3), item['name']))
