@@ -131,6 +131,18 @@ class TextbookAdmin(admin.ModelAdmin):
             'textbook': textbook,
         })
 
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.is_active:
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def get_deleted_objects(self, objs, request):
+        deleted, counts, permissions, protected = super().get_deleted_objects(objs, request)
+        active = [book for book in objs if book.is_active]
+        if active:
+            protected = list(protected) + [str(book) for book in active]
+        return deleted, counts, permissions, protected
+
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         if obj.is_active:
