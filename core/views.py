@@ -287,7 +287,9 @@ def news_detail(request, news_id):
 def news_attachment(request, news_id):
     """Serve published attachments and permit authorized staff to preview drafts."""
     news = get_object_or_404(News, pk=news_id)
-    if not news.is_published and not request.user.has_perm('core.view_news'):
+    if not news.is_published and not (
+        request.user.has_perm('core.view_news') or request.user.has_perm('core.change_news')
+    ):
         raise Http404
     if not news.attachment:
         raise Http404

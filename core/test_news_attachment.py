@@ -36,3 +36,9 @@ class NewsAttachmentTests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         response.close()
+
+    def test_admin_form_uses_protected_preview_url(self):
+        from .admin.forms import NewsAdminForm
+        form = NewsAdminForm(instance=self.news)
+        self.assertIn(self.url, str(form['attachment']))
+        self.assertNotIn(self.news.attachment.url, str(form['attachment']))

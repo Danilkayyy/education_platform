@@ -51,6 +51,25 @@ class TextbookAdminForm(forms.ModelForm):
             file_obj.seek(current_position)
         return uploaded_file
 
+class _AttachmentPreview:
+    def __init__(self, value, url):
+        self.value = value
+        self.url = url
+
+    def __str__(self):
+        return str(self.value)
+
+
+class NewsAttachmentWidget(forms.ClearableFileInput):
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        if value and self.preview_url:
+            context['widget']['value'] = _AttachmentPreview(value, self.preview_url)
+        return context
+
+    preview_url = ''
+
+
 class NewsAdminForm(forms.ModelForm):
     ALLOWED_ATTACHMENT_EXTENSIONS = {
         '.csv', '.doc', '.docx', '.odt', '.odp', '.ods', '.pdf', '.ppt', '.pptx',
@@ -60,6 +79,13 @@ class NewsAdminForm(forms.ModelForm):
     class Meta:
         model = News
         fields = '__all__'
+        widgets = {'attachment': NewsAttachmentWidget}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk and self.instance.attachment:
+            from django.urls import reverse
+            self.fields['attachment'].widget.preview_url = reverse('news_attachment', args=[self.instance.pk])
 
     def clean_external_link(self):
         from ..resource_urls import safe_resource_url
