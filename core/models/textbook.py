@@ -67,7 +67,15 @@ class Textbook(models.Model):
         if self.pk:
             previous = Textbook.objects.filter(pk=self.pk).values('is_active', 'file').first()
 
-        file_changed = bool(self.file and (previous is None or previous['file'] != self.file.name))
+        update_fields = kwargs.get('update_fields')
+        file_is_saved = update_fields is None or 'file' in update_fields
+        new_upload = bool(self.file and not getattr(self.file, '_committed', True))
+        file_changed = bool(
+            file_is_saved and self.file
+            and (new_upload or previous is None or previous['file'] != self.file.name)
+        )
+        if file_changed and update_fields is not None:
+            kwargs['update_fields'] = set(update_fields) | {'page_count', 'file_size'}
         should_sync_pdf = bool(
             self.is_active and (previous is None or not previous['is_active'] or file_changed)
         )

@@ -43,3 +43,31 @@ class TextbookSaveTests(TestCase):
 
     def test_unsaved_textbook_has_a_safe_label(self):
         self.assertIn("Учебник", str(Textbook(title="Учебник")))
+
+    def test_replacing_same_named_file_updates_active_copy_and_metadata(self):
+        from io import BytesIO
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from pypdf import PdfReader, PdfWriter
+
+        def pdf_bytes(pages):
+            buffer = BytesIO()
+            writer = PdfWriter()
+            for _ in range(pages):
+                writer.add_blank_page(width=100, height=100)
+            writer.write(buffer)
+            return buffer.getvalue()
+
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            source = Path(directory) / "textbook" / "versions" / "same.pdf"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(pdf_bytes(1))
+            book = Textbook.objects.create(title="Учебник", file="textbook/versions/same.pdf", is_active=True)
+            book.file = SimpleUploadedFile("same.pdf", pdf_bytes(2), content_type="application/pdf")
+            with patch("core.tasks.prewarm_textbook_cache.delay"):
+                book.save(update_fields={"file"})
+            book.refresh_from_db()
+            self.assertEqual(book.page_count, 2)
+            self.assertEqual(len(PdfReader(Path(directory) / "textbook" / "base.pdf").pages), 2)
