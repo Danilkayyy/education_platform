@@ -5,6 +5,7 @@ import io
 import logging
 import os
 import tempfile
+import threading
 from functools import lru_cache
 from pathlib import Path
 from typing import Optional
@@ -18,6 +19,9 @@ from redis.exceptions import RedisError
 
 
 logger = logging.getLogger(__name__)
+
+# PdfReader resolves objects lazily and shares mutable caches between pages.
+_reader_lock = threading.RLock()
 
 
 def get_textbook_pdf_path() -> str:
@@ -50,7 +54,8 @@ def get_pdf_page_count(pdf_path: Optional[str] = None) -> int:
     if isinstance(cached, int) and cached > 0:
         return cached
     try:
-        count = len(_get_pdf_reader(path).pages)
+        with _reader_lock:
+            count = len(_get_pdf_reader(path).pages)
     except (OSError, PdfReadError, ValueError, EOFError) as exc:
         logger.warning('Cannot read textbook page count (%s)', type(exc).__name__)
         return 0
@@ -66,15 +71,16 @@ def _write_page_pdf(page_number: int, pdf_path: str, output_file) -> None:
     """Записывает одну страницу PDF напрямую в файловый объект."""
     if not os.path.exists(pdf_path):
         raise FileNotFoundError(f'PDF not found: {pdf_path}')
-    reader = _get_pdf_reader(pdf_path)
-    total = len(reader.pages)
-    page_number = int(page_number)
-    if page_number < 1 or page_number > total:
-        raise ValueError(f'Page {page_number} out of range (1-{total})')
+    with _reader_lock:
+        reader = _get_pdf_reader(pdf_path)
+        total = len(reader.pages)
+        page_number = int(page_number)
+        if page_number < 1 or page_number > total:
+            raise ValueError(f'Page {page_number} out of range (1-{total})')
 
-    writer = PdfWriter()
-    writer.add_page(reader.pages[page_number - 1])
-    writer.write(output_file)
+        writer = PdfWriter()
+        writer.add_page(reader.pages[page_number - 1])
+        writer.write(output_file)
 
 
 def extract_page_pdf(page_number: int, pdf_path: Optional[str] = None) -> bytes:
