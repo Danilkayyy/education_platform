@@ -43,3 +43,14 @@ class ExtractSummaryTests(SimpleTestCase):
             "page": 254, "text": "Барабанные мельницы делятся по спо - собу движения мелющих тел на несколько типов.",
         }])
         self.assertIn("способу движения", answer)
+
+    def test_prefers_definition_with_inflected_subject(self):
+        results = [
+            {'page': 10, 'title': 'Адсорберы', 'text':
+             'Адсорберы предназначены для очистки газовых смесей от примесей.'},
+            {'page': 11, 'title': 'Газовая очистка', 'text':
+             'При работе установки используют адсорбер для очистки газовых смесей.'},
+        ]
+        answer = extract_summary('Что такое адсорбер?', results, lambda row: str(row['page']))
+        self.assertIn('Адсорберы предназначены', answer)
+        self.assertIn('(10)', answer)

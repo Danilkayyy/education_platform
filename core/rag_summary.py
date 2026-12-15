@@ -54,7 +54,6 @@ def extract_summary(question, results, citation_for):
     if not query:
         return ""
     definition = bool(re.match(r"^(?:что такое|что представляет собой|дай определение)", question.strip(), re.IGNORECASE))
-    query_words = set(_WORD.findall(question.lower().replace("ё", "е"))) - _INTENT
     candidates = []
     for index, result in enumerate(results):
         if not result.get("page"):
@@ -68,9 +67,11 @@ def extract_summary(question, results, citation_for):
             overlap = len(query & terms)
             if not overlap:
                 continue
-            first_word = _WORD.findall(sentence.lower().replace("ё", "е"))[0]
-            direct_subject = definition and first_word in query_words
-            score = (overlap / len(query), direct_subject, bool(definition and _DEFINITION.search(sentence)), len(query & title_terms), -index, -position)
+            opening_words = _WORD.findall(sentence.lower().replace("ё", "е"))[:4]
+            direct_subject = bool(definition and any(_terms(word) & query for word in opening_words))
+            definition_marker = bool(definition and _DEFINITION.search(sentence))
+            score = (direct_subject and definition_marker, overlap / len(query),
+                     direct_subject, definition_marker, len(query & title_terms), -index, -position)
             candidates.append((score, index, position, sentence, citation))
     if not candidates:
         return ""
