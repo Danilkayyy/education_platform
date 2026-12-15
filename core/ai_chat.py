@@ -18,6 +18,7 @@ from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
 
 from .rag_summary import extract_summary
+from .rag_text import truncate_context
 from .rag_index import resolve_index
 from .rag_navigation import requested_toc_reference
 from .rag_retrieval import BM25Index, document_key
@@ -460,7 +461,7 @@ class AIChatService:
             best_result = None
 
             for position, (source_index, result) in enumerate(remaining):
-                text = (result.get("text") or "")[:AI_CONTEXT_RESULT_MAX_CHARS]
+                text = truncate_context(result.get("text"), AI_CONTEXT_RESULT_MAX_CHARS)
                 header = self._format_search_result_header(result, len(selected) + 1)
                 separator_chars = len("\n\n---\n\n") if selected else 0
                 cost = len(header) + 1 + len(text) + separator_chars
