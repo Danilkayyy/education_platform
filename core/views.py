@@ -4,7 +4,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
-from django.db import models
+from django.db import models, transaction
 from django.conf import settings
 from django.http import JsonResponse, HttpResponse, HttpResponseForbidden
 from django.urls import reverse
@@ -36,6 +36,43 @@ from .rag_navigation import requested_page_number
 from .tasks import run_ai_job
 
 logger = logging.getLogger(__name__)
+
+
+def _admit_ai_job(user_id, question, request_key, fingerprint):
+    """Publish a job ID only after its queue reservation has succeeded."""
+    reserved = False
+    job = None
+    try:
+        with transaction.atomic():
+            if request_key is None:
+                job = AIJob.objects.create(user_id=user_id, question=question)
+                created = True
+            else:
+                job, created = AIJob.objects.get_or_create(
+                    user_id=user_id,
+                    request_key=request_key,
+                    defaults={'question': question, 'request_fingerprint': fingerprint},
+                )
+            if not created:
+                return job, False
+            if not reserve_ai_slot(str(job.pk)):
+                # Concurrent retries must never observe a rejected job.
+                transaction.set_rollback(True)
+                return None, False
+            reserved = True
+        return job, True
+    except Exception:
+        if reserved and job is not None:
+            release_ai_slot(str(job.pk))
+        raise
+
+
+def _existing_ai_job_response(job, fingerprint):
+    if job.request_fingerprint != fingerprint:
+        return JsonResponse(
+            {'error': 'Idempotency key was already used for another question'}, status=409,
+        )
+    return JsonResponse({'job_id': str(job.pk), 'status': job.status}, status=202)
 
 
 def _validated_choice_values(values, choices):
@@ -401,15 +438,7 @@ def ai_ask(request):
             request_key=request_key,
         ).first()
         if existing_job:
-            if existing_job.request_fingerprint != request_fingerprint:
-                return JsonResponse(
-                    {'error': 'Idempotency key was already used for another question'},
-                    status=409,
-                )
-            return JsonResponse(
-                {'job_id': str(existing_job.pk), 'status': existing_job.status},
-                status=202,
-            )
+            return _existing_ai_job_response(existing_job, request_fingerprint)
 
     minute = int(timezone.now().timestamp() // 60)
     cache_key = f'ai_ask_rate_{request.user.pk}_{minute}'
@@ -426,52 +455,36 @@ def ai_ask(request):
         logger.warning('AI rate limiter unavailable (%s)', type(exc).__name__)
         return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
 
-    job = None
     try:
-        if request_key is None:
-            job = AIJob.objects.create(user=request.user, question=question)
-        else:
-            job, created = AIJob.objects.get_or_create(
-                user=request.user,
-                request_key=request_key,
-                defaults={
-                    'question': question,
-                    'request_fingerprint': request_fingerprint,
-                },
-            )
-            if not created:
-                if job.request_fingerprint != request_fingerprint:
-                    return JsonResponse(
-                        {'error': 'Idempotency key was already used for another question'},
-                        status=409,
-                    )
-                return JsonResponse(
-                    {'job_id': str(job.pk), 'status': job.status},
-                    status=202,
-                )
-        if not reserve_ai_slot(str(job.pk)):
-            job.delete()
-            return JsonResponse(
-                {'error': 'AI очередь занята. Попробуйте отправить вопрос немного позже.'},
-                status=429,
-            )
-        try:
-            run_ai_job.delay(str(job.pk))
-        except Exception:
-            job.status = AIJob.Status.FAILED
-            job.question = ''
-            job.answer = 'Сервис временно недоступен. Попробуйте позже.'
-            job.save(update_fields=['status', 'question', 'answer', 'updated_at'])
-            release_ai_slot(str(job.pk))
-            return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
-        return JsonResponse({'job_id': str(job.pk), 'status': job.status}, status=202)
+        job, created = _admit_ai_job(
+            request.user.pk, question, request_key, request_fingerprint,
+        )
     except Exception as exc:
-        if job is not None:
-            release_ai_slot(str(job.pk))
-            if job.status == AIJob.Status.QUEUED:
-                job.delete()
         logger.error('AI request could not be queued (%s)', type(exc).__name__)
         return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
+
+    if job is None:
+        return JsonResponse(
+            {'error': 'AI очередь занята. Попробуйте отправить вопрос немного позже.'},
+            status=429,
+        )
+    if not created:
+        return _existing_ai_job_response(job, request_fingerprint)
+
+    try:
+        run_ai_job.delay(str(job.pk))
+    except Exception:
+        try:
+            AIJob.objects.filter(pk=job.pk, status=AIJob.Status.QUEUED).update(
+                status=AIJob.Status.FAILED,
+                question='',
+                answer='Сервис временно недоступен. Попробуйте позже.',
+                updated_at=timezone.now(),
+            )
+        finally:
+            release_ai_slot(str(job.pk))
+        return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
+    return JsonResponse({'job_id': str(job.pk), 'status': job.status}, status=202)
 
 
 @login_required
