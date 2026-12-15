@@ -6,7 +6,9 @@ import stat
 import tempfile
 
 from django.conf import settings
-from django.db import models
+from django.db import connection, models, transaction
+
+from .textbook import _TEXTBOOK_ACTIVATION_LOCK
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, NameObject
 
@@ -105,7 +107,16 @@ class Equipment(models.Model):
         return self.rebuild_pdf_bookmarks()
 
     @classmethod
+    @transaction.atomic
     def rebuild_pdf_bookmarks(cls):
+        """Serialize bookmark writes with other rebuilds and textbook activation."""
+        if connection.vendor == 'postgresql':
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT pg_advisory_xact_lock(%s)', [_TEXTBOOK_ACTIVATION_LOCK])
+        return cls._rebuild_pdf_bookmarks_locked()
+
+    @classmethod
+    def _rebuild_pdf_bookmarks_locked(cls):
         """Rebuild the textbook PDF bookmarks from the database in one atomic write."""
         pdf_path = os.path.join(settings.MEDIA_ROOT, 'textbook', 'base.pdf')
         if not os.path.exists(pdf_path):

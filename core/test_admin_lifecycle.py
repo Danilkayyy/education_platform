@@ -34,3 +34,17 @@ class AdminLifecycleTests(TestCase):
         with patch.object(model_admin, "message_user") as message:
             model_admin.activate_selected(self.request, Textbook.objects.none())
         message.assert_called_once()
+
+    def test_bookmark_edit_only_rebuilds_after_commit(self):
+        equipment = Equipment.objects.create(name='Насос', bookmark_name='pump', bookmark_page=1)
+        model_admin = EquipmentAdmin(Equipment, admin.site)
+        from types import SimpleNamespace
+        form = SimpleNamespace(changed_data=['bookmark_page'])
+        with (
+            patch.object(Equipment, 'add_bookmark_to_pdf', return_value=(True, 'ok')) as rebuild,
+            patch.object(model_admin, 'message_user'),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            model_admin.save_model(self.request, equipment, form, True)
+            rebuild.assert_not_called()
+        rebuild.assert_called_once()

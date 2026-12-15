@@ -157,12 +157,11 @@ class EquipmentAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         if {'bookmark_name', 'bookmark_page'} & set(form.changed_data):
-            success, message = obj.add_bookmark_to_pdf()
-            self.message_user(
-                request,
-                message,
-                level=messages.SUCCESS if success else messages.ERROR,
-            )
+            def refresh():
+                success, message = obj.add_bookmark_to_pdf()
+                self.message_user(request, message, level=messages.SUCCESS if success else messages.ERROR)
+
+            transaction.on_commit(refresh)
 
     def _refresh_bookmarks_after_delete(self, request):
         def refresh():
