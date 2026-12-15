@@ -41,7 +41,10 @@ def _read_previous_success():
         previous = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
     except (FileNotFoundError, OSError, ValueError):
         return None
-    return previous.get("last_success")
+    if not isinstance(previous, dict):
+        return None
+    value = previous.get("last_success")
+    return value if isinstance(value, str) else None
 
 
 def _write_status(state, last_success, error=None):

@@ -44,3 +44,10 @@ class BackupVerificationTests(TestCase):
                 with self.assertRaises(backup.BackupAlreadyRunning):
                     with backup._backup_lock():
                         pass
+
+    def test_invalid_previous_status_does_not_break_next_backup(self):
+        status = self.root / 'status.json'
+        with patch.object(backup, 'STATUS_FILE', status):
+            for value in ([], None, {'last_success': 123}):
+                status.write_text(json.dumps(value), encoding='utf-8')
+                self.assertIsNone(backup._read_previous_success())
