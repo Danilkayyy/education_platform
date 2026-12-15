@@ -252,5 +252,28 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(qwen_client._read_api_timeout(), 40.0)
 
 
+
+    def test_retry_after_is_bounded_and_accepts_http_dates(self):
+        self.assertEqual(qwen_client._retry_after_seconds("120"), 120)
+        self.assertEqual(qwen_client._retry_after_seconds("999999"), 300)
+        self.assertEqual(qwen_client._retry_after_seconds("-1"), 1)
+        self.assertEqual(qwen_client._retry_after_seconds("nan"), 60)
+        self.assertEqual(qwen_client._retry_after_seconds("invalid"), 60)
+        self.assertEqual(qwen_client._retry_after_seconds(
+            "Thu, 01 Jan 1970 00:02:00 GMT", now=100
+        ), 20)
+
+    async def test_rate_limit_respects_retry_after(self):
+        fake_cache = _FakeCache()
+        response = httpx.Response(429, headers={"Retry-After": "120"})
+        with (
+            patch.object(qwen_client, "cache", fake_cache),
+            patch.object(qwen_client, "QWEN_API_KEY", "fixture-secret"),
+            patch.object(qwen_client, "_wait_for_request_slot", new_callable=AsyncMock),
+            patch.object(qwen_client, "_post_completion", return_value=response),
+        ):
+            self.assertEqual(await qwen_client.complete_chat("Вопрос"), "")
+        self.assertEqual(fake_cache.timeouts[qwen_client._QWEN_CIRCUIT_KEY], 120)
+
 if __name__ == "__main__":
     unittest.main()

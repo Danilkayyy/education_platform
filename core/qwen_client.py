@@ -86,12 +86,33 @@ def _provider_circuit_is_open() -> bool:
         return False
 
 
-def _open_provider_circuit(reason: str) -> None:
+
+def _retry_after_seconds(value: str | None, now: float | None = None) -> int:
+    """Bound provider backoff to prevent an untrusted header opening the circuit indefinitely."""
+    if not value:
+        return QWEN_CIRCUIT_COOLDOWN_SECONDS
+    try:
+        seconds = float(value)
+        if not math.isfinite(seconds):
+            raise ValueError
+    except (TypeError, ValueError):
+        try:
+            from email.utils import parsedate_to_datetime
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                raise ValueError
+            seconds = date.timestamp() - (time.time() if now is None else now)
+        except (TypeError, ValueError, OverflowError):
+            return QWEN_CIRCUIT_COOLDOWN_SECONDS
+    return max(1, min(300, math.ceil(seconds)))
+
+
+def _open_provider_circuit(reason: str, cooldown: int = QWEN_CIRCUIT_COOLDOWN_SECONDS) -> None:
     try:
         cache.set(
             _QWEN_CIRCUIT_KEY,
             reason[:64],
-            timeout=QWEN_CIRCUIT_COOLDOWN_SECONDS,
+            timeout=cooldown,
         )
     except Exception as exc:
         logger.debug("Qwen circuit update failed (%s)", type(exc).__name__)
@@ -219,7 +240,9 @@ async def complete_chat(prompt: str) -> str:
 
         if response.status_code != 200:
             if response.status_code in {401, 403, 429} or response.status_code >= 500:
-                _open_provider_circuit(f"http_{response.status_code}")
+                cooldown = (_retry_after_seconds(response.headers.get("Retry-After"))
+                            if response.status_code == 429 else QWEN_CIRCUIT_COOLDOWN_SECONDS)
+                _open_provider_circuit(f"http_{response.status_code}", cooldown)
             logger.warning("Qwen API returned HTTP %s", response.status_code)
             return ""
 
