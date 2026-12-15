@@ -1,6 +1,7 @@
 """Superuser-only dashboard backed by the local Prometheus API."""
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -87,10 +88,12 @@ def _range_query(name, expression, end_timestamp):
     for timestamp, raw_value in series:
         try:
             value = float(raw_value)
-        except (TypeError, ValueError):
+            timestamp = float(timestamp)
+            if not math.isfinite(value) or not math.isfinite(timestamp):
+                continue
+            points.append({'time': int(timestamp * 1000), 'value': round(value, 2)})
+        except (TypeError, ValueError, OverflowError):
             continue
-        if value == value and abs(value) != float('inf'):
-            points.append({'time': int(float(timestamp) * 1000), 'value': round(value, 2)})
     return name, points
 
 
@@ -104,9 +107,11 @@ def _instant_query(name, expression):
     if not result:
         return name, None
     try:
-        return name, float(result[0].get('value', [None, None])[1])
-    except (TypeError, ValueError):
+        value = float(result[0].get('value', [None, None])[1])
+    except (TypeError, ValueError, IndexError):
         return name, None
+    # Prometheus may return NaN or infinity. JSON consumers cannot parse them.
+    return name, value if math.isfinite(value) else None
 
 
 def _prometheus_alerts():
