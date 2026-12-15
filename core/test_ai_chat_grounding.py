@@ -162,7 +162,7 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(definition, answer)
         self.assertIn("стр. 657", answer)
         self.assertEqual(generate.await_count, 2)
-        search.assert_called_once_with("что такое адсорбер", k=10)
+        search.assert_called_once_with("что такое адсорбер", k=10, timings=None)
 
     async def test_retry_shares_the_generation_deadline(self):
         service = AIChatService.__new__(AIChatService)

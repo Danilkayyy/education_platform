@@ -286,13 +286,22 @@ class AIChatService:
             # A newly inserted ID may not be in the snapshot yet.
             return store.similarity_search_by_vector(query_vector, k=k)
 
-    def _search(self, query: str, k: int = 10, *, use_cache: bool = True) -> List[Dict]:
+    def _search(self, query: str, k: int = 10, *, use_cache: bool = True, timings=None) -> List[Dict]:
         # Keep a search on one coherent dense/BM25 snapshot during publication.
         with self._index_lock:
             self._refresh_index()
-            return self._search_snapshot(query, k, use_cache=use_cache)
+            return self._search_snapshot(query, k, use_cache=use_cache, timings=timings)
 
-    def _search_snapshot(self, query: str, k: int = 10, *, use_cache: bool = True) -> List[Dict]:
+    def _search_snapshot(self, query: str, k: int = 10, *, use_cache: bool = True, timings=None) -> List[Dict]:
+        def measured(name, function, *args, **kwargs):
+            if timings is None:
+                return function(*args, **kwargs)
+            started = time.perf_counter()
+            try:
+                return function(*args, **kwargs)
+            finally:
+                timings[name] = timings.get(name, 0.0) + (time.perf_counter() - started) * 1000
+
         if not self.db and not self.bm25:
             return []
 
@@ -340,7 +349,7 @@ class AIChatService:
             for variant in self._query_variants(query):
                 if self.db:
                     try:
-                        docs = self._similarity_search(
+                        docs = measured('dense', self._similarity_search,
                             variant,
                             k=max(AI_DENSE_SEARCH_CANDIDATES, pool_size),
                         )
@@ -355,7 +364,7 @@ class AIChatService:
 
                 if self.bm25:
                     try:
-                        lexical_results = self.bm25.search(
+                        lexical_results = measured('lexical', self.bm25.search,
                             variant,
                             k=max(AI_LEXICAL_SEARCH_CANDIDATES, pool_size),
                         )
@@ -375,7 +384,7 @@ class AIChatService:
                 ranked.values(),
                 key=lambda result: (-result["_rrf_score"], result["_first_seen"]),
             )
-            results = rerank_results(
+            results = measured('rerank', rerank_results,
                 query, ordered[:pool_size]
             )
             # A partial result must not mask recovery of the failed branch.
@@ -714,7 +723,7 @@ class AIChatService:
 
         try:
             stage_started = time.perf_counter()
-            search_results = self._search(question, k=10)
+            search_results = self._search(question, k=10, timings=timings)
             if timings is not None:
                 timings["search"] = (time.perf_counter() - stage_started) * 1000
             if not search_results:

@@ -127,11 +127,14 @@ def run_ai_job(self, job_id: str):
                 updated_at=timezone.now(),
             )
             logger.info(
-                "AI timings job=%s queue_ms=%.1f search_ms=%.1f context_ms=%.1f "
+                "AI timings job=%s queue_ms=%.1f search_ms=%.1f dense_ms=%.1f lexical_ms=%.1f rerank_ms=%.1f context_ms=%.1f "
                 "generation_ms=%.1f persist_ms=%.1f worker_ms=%.1f",
                 job_id,
                 max(0.0, (claimed_at - job.created_at).total_seconds() * 1000),
                 timings.get("search", 0.0),
+                timings.get("dense", 0.0),
+                timings.get("lexical", 0.0),
+                timings.get("rerank", 0.0),
                 timings.get("context", 0.0),
                 timings.get("generation", 0.0),
                 (time.perf_counter() - persistence_started) * 1000,

@@ -91,3 +91,15 @@ class TextbookSearchCacheTests(SimpleTestCase):
             self.service._search("насос", use_cache=False)
             self.service._search("насос")
         self.assertEqual(self.service._similarity_search.call_count, 3)
+
+    def test_search_profile_records_only_executed_stages(self):
+        timings = {}
+        with patch("core.ai_chat.rerank_results", side_effect=lambda query, rows: rows):
+            self.service._search("насос", timings=timings)
+            cached_timings = {}
+            self.service._search("насос", timings=cached_timings)
+        self.assertIn("dense", timings)
+        self.assertIn("rerank", timings)
+        self.assertNotIn("lexical", timings)
+        self.assertTrue(all(value >= 0 for value in timings.values()))
+        self.assertEqual(cached_timings, {})
