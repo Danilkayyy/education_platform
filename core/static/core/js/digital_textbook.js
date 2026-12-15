@@ -46,19 +46,26 @@
         return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     }
 
-    async function fetchPdfPage(pageNum) {
+    async function fetchPdfPage(pageNum, revision) {
         const params = new URLSearchParams({ page: String(pageNum) });
-        const response = await fetch(`${pdfPageUrl}?${params}`, {
-            credentials: 'same-origin',
-            cache: 'no-store',
-        });
-        if (!response.ok) {
-            throw new Error(`page_request_failed_${response.status}`);
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            if (revision !== renderRevision) throw new DOMException('Aborted', 'AbortError');
+            const response = await fetch(`${pdfPageUrl}?${params}`, {
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            if (response.redirected || response.status === 401) throw new Error('session_expired');
+            if (response.status === 503 && attempt < 2) {
+                const delay = Math.min(3000, Math.max(500, Number(response.headers.get('Retry-After')) * 1000 || 1000));
+                await sleep(delay);
+                continue;
+            }
+            if (!response.ok) throw new Error(`page_request_failed_${response.status}`);
+            return new Uint8Array(await response.arrayBuffer());
         }
-        return new Uint8Array(await response.arrayBuffer());
     }
 
-    async function loadPageData(pageNum) {
+    async function loadPageData(pageNum, revision) {
         const cacheKey = String(pageNum);
         if (pageCache.has(cacheKey)) {
             const cachedPage = pageCache.get(cacheKey);
@@ -67,7 +74,7 @@
             return cachedPage;
         }
 
-        const pdfData = await fetchPdfPage(pageNum);
+        const pdfData = await fetchPdfPage(pageNum, revision);
 
         pageCache.set(cacheKey, pdfData);
         while (pageCache.size > MAX_CACHED_PAGES) {
@@ -141,7 +148,7 @@
             throw new Error('pdf_not_found');
         }
 
-        const pdfData = await loadPageData(pageNum);
+        const pdfData = await loadPageData(pageNum, revision);
         if (revision !== renderRevision) return;
         const loadingTask = getPdfJs().getDocument({ data: pdfData.slice() });
         try {
@@ -197,7 +204,9 @@
                     } catch (error) {
                         if (target.revision !== renderRevision || isBenignRenderError(error)) continue;
                         console.error('Ошибка загрузки страницы:', error);
-                        showPdfError('Не удалось загрузить страницу. Попробуйте ещё раз или обновите страницу.');
+                        showPdfError(error.message === 'session_expired'
+                            ? 'Сеанс завершён. Войдите в систему заново.'
+                            : 'Не удалось загрузить страницу. Попробуйте ещё раз или обновите страницу.');
                     }
                 }
             });

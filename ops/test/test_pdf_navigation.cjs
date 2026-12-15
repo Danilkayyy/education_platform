@@ -12,6 +12,7 @@ function browser() {
     const elements = new Map();
     const rendered = [];
     let resolveFirst, rejectFirst;
+    let firstUsed = false;
     const first = new Promise((resolve, reject) => { resolveFirst = resolve; rejectFirst = reject; });
     function element(id) {
         if (!elements.has(id)) elements.set(id, {
@@ -26,7 +27,8 @@ function browser() {
         addEventListener: (name, handler) => { listeners[name] = handler; },
     };
     const window = {
-        INITIAL_PAGE: 1, TOTAL_PAGES: 10, setTimeout() {},
+        INITIAL_PAGE: 1, TOTAL_PAGES: 10,
+        setTimeout(callback, delay) { if (delay > 0 && delay < 10000) queueMicrotask(callback); },
         PdfRenderSizing: { renderScale: () => 1 },
         pdfjsLib: {
             getDocument({ data }) {
@@ -44,14 +46,15 @@ function browser() {
     });
     const fetch = async url => {
         const number = Number(new URLSearchParams(url.split('?')[1]).get('page'));
-        return number === 1 ? first : response(number);
+        if (number === 1 && !firstUsed) { firstUsed = true; return first; }
+        return response(number);
     };
     vm.runInNewContext(source, {
         window, document, fetch, URLSearchParams, Uint8Array,
         console: { error() {} },
     });
     listeners.DOMContentLoaded();
-    return { window, element, rendered, resolveFirst: () => resolveFirst(response(1)), rejectFirst };
+    return { window, element, rendered, resolveFirst: () => resolveFirst(response(1)), resolveResponse: resolveFirst, rejectFirst };
 }
 
 test('rapid navigation renders the latest requested page', async () => {
@@ -73,4 +76,20 @@ test('a failed obsolete request does not block the next page', async () => {
     await flush();
     assert.deepEqual(app.rendered, [2]);
     assert.equal(app.element('currentPage').textContent, '2');
+});
+
+test('a temporarily busy page is retried', async () => {
+    const app = browser();
+    await flush();
+    app.resolveResponse({ status: 503, headers: { get: () => '1' } });
+    await flush();
+    assert.deepEqual(app.rendered, [1]);
+});
+
+test('expired sessions show a sign-in message', async () => {
+    const app = browser();
+    await flush();
+    app.resolveResponse({ status: 200, redirected: true });
+    await flush();
+    assert.match(app.element('pdfErrorBanner').textContent, /Войдите/);
 });
