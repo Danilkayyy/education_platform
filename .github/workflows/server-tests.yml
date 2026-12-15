@@ -29,7 +29,7 @@ jobs:
           node-version: '22'
 
       - name: Test PDF canvas sizing
-        run: node --test ops/test/test_pdf_render_sizing.cjs
+        run: node --test ops/test/test_*.cjs
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

@@ -7,6 +7,7 @@
     let zoom = 1.0;
     let renderQueue = Promise.resolve();
     let pendingRenderPage = null;
+    let sendingQuestion = false;
     const pageCache = new Map();
     const MAX_CACHED_PAGES = 8;
 
@@ -349,8 +350,9 @@
 
     async function sendQuestion() {
         const question = questionInput.value.trim();
-        if (!question) return;
+        if (!question || sendingQuestion) return;
 
+        sendingQuestion = true;
         addMessage(question, true);
         questionInput.value = '';
         sendButton.disabled = true;
@@ -416,7 +418,10 @@
                 : (error.message || 'Ошибка связи с AI. Попробуйте позже.'));
         }
 
-        sendButton.disabled = false;
+        finally {
+            sendingQuestion = false;
+            sendButton.disabled = false;
+        }
     }
 
     window.previousPage = previousPage;
@@ -456,7 +461,10 @@
 
         if (sendButton) sendButton.addEventListener('click', sendQuestion);
         if (questionInput) questionInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') sendQuestion();
+            if (e.key === 'Enter' && !e.isComposing) {
+                e.preventDefault();
+                sendQuestion();
+            }
         });
 
         chatMessages.addEventListener('click', function (e) {
