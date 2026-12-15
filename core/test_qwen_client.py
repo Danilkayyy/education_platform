@@ -228,6 +228,23 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+    def test_configured_key_file_failure_never_uses_environment_fallback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing"
+            invalid = Path(directory) / "invalid"
+            invalid.write_bytes(bytes([255]))
+            invalid.chmod(0o600)
+            for path in (missing, invalid, Path(directory)):
+                with self.subTest(path=path), patch.dict(
+                    os.environ, {"QWEN_API_KEY_FILE": str(path), "QWEN_API_KEY": "fallback-key"}
+                ):
+                    self.assertEqual(qwen_client._load_api_key(), "")
+
+    def test_nonfinite_timeout_uses_default(self):
+        for value in ("nan", "inf", "-inf"):
+            with self.subTest(value=value), patch.dict(os.environ, {"QWEN_API_TIMEOUT_SECONDS": value}):
+                self.assertEqual(qwen_client._read_api_timeout(), 40.0)
+
     def test_api_timeout_is_bounded_and_invalid_value_uses_default(self):
         with patch.dict(os.environ, {"QWEN_API_TIMEOUT_SECONDS": "120"}):
             self.assertEqual(qwen_client._read_api_timeout(), 45.0)

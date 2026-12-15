@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import math
+import stat
 import os
 import time
 from pathlib import Path
@@ -25,6 +27,9 @@ def _read_api_timeout() -> float:
         configured = float(os.environ.get("QWEN_API_TIMEOUT_SECONDS", default))
     except (TypeError, ValueError):
         logger.warning("Invalid Qwen API timeout; using %.0f seconds", default)
+        return default
+    if not math.isfinite(configured):
+        logger.warning("Non-finite Qwen API timeout; using %.0f seconds", default)
         return default
     return min(45.0, max(5.0, configured))
 
@@ -53,6 +58,9 @@ def _load_api_key() -> str:
         path = Path(key_file)
         try:
             metadata = path.stat()
+            if not stat.S_ISREG(metadata.st_mode):
+                logger.error("Qwen API key path is not a regular file")
+                return ""
             if os.name != "nt" and metadata.st_mode & 0o077:
                 logger.error("Qwen API key file permissions expose it to group or other users")
                 return ""
@@ -60,10 +68,10 @@ def _load_api_key() -> str:
                 logger.error("Qwen API key file exceeds the supported size")
                 return ""
             key = path.read_text(encoding="utf-8").strip()
-        except OSError as exc:
+        except (OSError, UnicodeError) as exc:
             logger.warning("Qwen API key file unavailable (%s)", type(exc).__name__)
-        else:
-            return _validate_api_key(key)
+            return ""
+        return _validate_api_key(key)
     return _validate_api_key(os.environ.get("QWEN_API_KEY", "").strip())
 
 
