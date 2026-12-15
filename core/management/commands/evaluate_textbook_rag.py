@@ -11,6 +11,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from core.ai_chat import AIChatService
+from core.rag_reranker import reranker_config
 
 
 def _rank(results, field, target):
@@ -102,6 +103,7 @@ class Command(BaseCommand):
             return {name: _metrics([ranks[index] for index in indices]) for name, indices in splits.items()}
 
         sorted_latency = sorted(latency_ms)
+        config = reranker_config()
         summary = {
             "benchmark_version": benchmark.get("version"),
             "gold_definition": benchmark.get("gold_definition"),
@@ -109,14 +111,12 @@ class Command(BaseCommand):
             "search_cache_enabled": options["use_cache"],
             "holdout_indices": holdout,
             "index_vectors": service.db._collection.count(),
-            "reranker_model": os.environ.get(
-                "RAG_RERANKER_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
-            ),
-            "reranker_revision": os.environ.get(
-                "RAG_RERANKER_REVISION", "1427fd652930e4ba29e8149678df786c240d8825"
-            ),
-            "candidate_limit": int(os.environ.get("RAG_RERANKER_CANDIDATES", "50")),
-            "max_length": int(os.environ.get("RAG_RERANKER_MAX_LENGTH", "192")),
+            "reranker_model": config["model"],
+            "reranker_revision": config["revision"],
+            "candidate_limit": config["candidate_limit"],
+            "max_length": config["max_length"],
+            "cpu_threads": config["cpu_threads"],
+            "batch_size": config["batch_size"],
             "reranker_used_queries": reranker_used,
             "baseline_page": by_split(baseline_page),
             "reranked_page": by_split(reranked_page),

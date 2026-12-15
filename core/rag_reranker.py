@@ -30,6 +30,18 @@ def candidate_limit() -> int:
     return _env_int("RAG_RERANKER_CANDIDATES", 50, 10, 100)
 
 
+def reranker_config() -> Dict:
+    """Return effective settings used by the runtime and benchmark reports."""
+    return {
+        'model': os.environ.get('RAG_RERANKER_MODEL', _DEFAULT_MODEL).strip(),
+        'revision': os.environ.get('RAG_RERANKER_REVISION', _DEFAULT_REVISION).strip(),
+        'candidate_limit': candidate_limit(),
+        'max_length': _env_int('RAG_RERANKER_MAX_LENGTH', 192, 64, 512),
+        'cpu_threads': _env_int('RAG_RERANKER_CPU_THREADS', 2, 1, 8),
+        'batch_size': _env_int('RAG_RERANKER_BATCH_SIZE', 32, 1, 128),
+    }
+
+
 def _is_enabled(override: Optional[bool] = None) -> bool:
     if override is not None:
         return override
@@ -45,14 +57,15 @@ def _get_model():
                 import torch
                 from sentence_transformers import CrossEncoder
 
-                torch.set_num_threads(_env_int("RAG_RERANKER_CPU_THREADS", 2, 1, 8))
-                model_name = os.environ.get("RAG_RERANKER_MODEL", _DEFAULT_MODEL).strip()
-                revision = os.environ.get("RAG_RERANKER_REVISION", _DEFAULT_REVISION).strip()
+                config = reranker_config()
+                torch.set_num_threads(config["cpu_threads"])
+                model_name = config["model"]
+                revision = config["revision"]
                 _MODEL = CrossEncoder(
                     model_name,
                     revision=revision or None,
                     device="cpu",
-                    max_length=_env_int("RAG_RERANKER_MAX_LENGTH", 192, 64, 512),
+                    max_length=config["max_length"],
                     local_files_only=os.environ.get("RAG_RERANKER_LOCAL_FILES_ONLY", "1").lower()
                     not in {"0", "false", "no", "off"},
                 )
