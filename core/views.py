@@ -307,7 +307,9 @@ def catalog(request):
         '3d': (
             models.Q(model_3d_file__iendswith='.glb')
             | models.Q(model_3d_file__iendswith='.gltf')
-            | models.Q(path_to_3d__gt='')
+            | models.Q(model_3d_file__iendswith='.obj')
+            | models.Q(model_3d_file__iendswith='.fbx')
+            | models.Q(path_to_3d__iregex=r'\.(glb|gltf|obj|fbx)([?#].*)?$')
         ),
         'vr': models.Q(path_to_vr__gt=''),
         'trainer': models.Q(path_to_trainer__gt=''),

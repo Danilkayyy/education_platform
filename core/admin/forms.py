@@ -294,6 +294,13 @@ class EquipmentAdminForm(forms.ModelForm):
                 # so replace it with the values expected by CheckboxSelectMultiple.
                 self.initial[field_name] = selected
 
+    def clean_model_3d_file(self):
+        model = self.cleaned_data.get('model_3d_file')
+        if model and 'model_3d_file' in self.changed_data:
+            if os.path.splitext(model.name)[1].lower() not in {'.glb', '.gltf', '.obj', '.fbx'}:
+                raise ValidationError('Поддерживаются модели GLB, GLTF, OBJ и FBX.')
+        return model
+
     def clean(self):
         from ..resource_urls import safe_resource_url
 
