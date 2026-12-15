@@ -117,7 +117,8 @@ def get_load_test_state():
 
     state = cache.get(state_key(run_id))
     if not state:
-        cache.delete(ACTIVE_RUN_KEY)
+        # The owner may still be publishing its state. Never release another
+        # run's reservation from a read-only status request.
         return None
 
     if state.get('status') in {'queued', 'running', 'stopping'}:
