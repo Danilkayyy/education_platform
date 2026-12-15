@@ -136,8 +136,10 @@ class Textbook(models.Model):
             transaction.on_commit(enqueue_textbook_prewarm)
 
     def get_download_url(self):
-        """Возвращает URL для скачивания"""
-        return self.file.url if self.file else '#'
+        """Return the permission-checked admin download URL."""
+        from django.urls import reverse
+
+        return reverse('admin:textbook-download', args=[self.pk]) if self.pk and self.file else '#'
 
     def get_filename(self):
         """Возвращает имя файла"""
