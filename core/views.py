@@ -282,6 +282,23 @@ def news_detail(request, news_id):
 
 
 # ========== КАТАЛОГ ОБОРУДОВАНИЯ ==========
+def _catalog_query_params(params):
+    """Keep only bounded parameters understood by the catalog."""
+    from django.http import QueryDict
+
+    allowed = (
+        'q', 'feature', 'sort', 'process_level1', 'functional_type', 'industry',
+        'stage', 'phase', 'dispersion', 'operation_mode', 'material',
+        'sanitary_class', 'status', 'has_stirrer', 'has_jacket', 'has_coil', 'vacuum',
+    )
+    result = QueryDict(mutable=True)
+    for name in allowed:
+        values = list(dict.fromkeys(value[:200] for value in params.getlist(name)[:20] if value))
+        if values:
+            result.setlist(name, values)
+    return result
+
+
 def _catalog_filter_groups(params):
     definitions = (
         ('process_level1', 'Тип процесса', Equipment.PROCESS_LEVEL1_CHOICES, True),
@@ -401,13 +418,14 @@ def catalog(request):
     paginator = Paginator(equipments, 12)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
-    query_params = request.GET.copy()
-    query_params.pop('page', None)
+    query_params = _catalog_query_params(request.GET)
 
     context = {
         'page_obj': page_obj,
         'feature_filter': feature_filter if feature_filter in feature_queries else '',
         'catalog_querystring': query_params.urlencode(),
+        'catalog_preserved_params': [(key, value) for key, values in query_params.lists()
+                                     if key != 'q' for value in values],
         'search_query': search_query,
         'catalog_filter_groups': _catalog_filter_groups(request.GET),
         'catalog_sort_options': _catalog_sort_options(request.GET),

@@ -6,14 +6,12 @@
         <!-- Поиск -->
         <div class="search-section">
             <form method="get" class="search-box">
-                {% for key, values in request.GET.lists %}
-                    {% if key != 'q' and key != 'page' %}
-                        {% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
-                    {% endif %}
+                {% for key, value in catalog_preserved_params %}
+                    <input type="hidden" name="{{ key }}" value="{{ value }}">
                 {% endfor %}
                 <input type="text" name="q" class="search-input" maxlength="200" aria-label="Поиск по каталогу"
                        placeholder="Поиск по названию, описанию..."
-                       value="{{ request.GET.q|default:'' }}">
+                       value="{{ search_query }}">
                 <button type="submit" class="search-btn">Найти</button>
             </form>
         </div>
