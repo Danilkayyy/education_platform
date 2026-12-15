@@ -467,6 +467,7 @@ def digital_textbook(request):
 
 
 # ========== AI ЧАТ API ==========
+@never_cache
 @api_login_required
 @require_POST
 def ai_ask(request):
@@ -585,6 +586,7 @@ def ai_ask(request):
     return JsonResponse({'job_id': str(job.pk), 'status': job.status}, status=202)
 
 
+@never_cache
 @api_login_required
 @require_GET
 def ai_status(request):
@@ -620,6 +622,7 @@ def ai_status(request):
     })
 
 
+@never_cache
 @api_login_required
 @require_GET
 def ai_job_status(request, job_id):
