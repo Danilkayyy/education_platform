@@ -295,7 +295,7 @@ class AIChatService:
             return self._search_snapshot(query, k)
 
     def _search_snapshot(self, query: str, k: int = 10) -> List[Dict]:
-        if not self.db:
+        if not self.db and not self.bm25:
             return []
 
         cache_key = _search_cache_key(query, k, getattr(self, "_index_version", ""))
@@ -337,19 +337,33 @@ class AIChatService:
 
         try:
             pool_size = max(k * 5, AI_CONTEXT_MAX_RESULTS, candidate_limit())
+            degraded = False
             for variant in self._query_variants(query):
-                docs = self._similarity_search(
-                    variant,
-                    k=max(AI_DENSE_SEARCH_CANDIDATES, pool_size),
-                )
-                for rank, doc in enumerate(docs, start=1):
-                    add_result(doc.page_content, doc.metadata, rank)
+                if self.db:
+                    try:
+                        docs = self._similarity_search(
+                            variant,
+                            k=max(AI_DENSE_SEARCH_CANDIDATES, pool_size),
+                        )
+                    except Exception as exc:
+                        degraded = True
+                        docs = []
+                        logger.warning("Dense search unavailable (%s)", type(exc).__name__)
+                    for rank, doc in enumerate(docs, start=1):
+                        add_result(doc.page_content, doc.metadata, rank)
+                else:
+                    degraded = True
 
                 if self.bm25:
-                    lexical_results = self.bm25.search(
-                        variant,
-                        k=max(AI_LEXICAL_SEARCH_CANDIDATES, pool_size),
-                    )
+                    try:
+                        lexical_results = self.bm25.search(
+                            variant,
+                            k=max(AI_LEXICAL_SEARCH_CANDIDATES, pool_size),
+                        )
+                    except Exception as exc:
+                        degraded = True
+                        lexical_results = []
+                        logger.warning("Lexical search unavailable (%s)", type(exc).__name__)
                     for rank, result in enumerate(lexical_results, start=1):
                         add_result(
                             result["text"],
@@ -365,7 +379,8 @@ class AIChatService:
             results = rerank_results(
                 query, ordered[:pool_size]
             )
-            if results:
+            # A partial result must not mask recovery of the failed branch.
+            if results and not degraded:
                 try:
                     cache.set(
                         cache_key,
