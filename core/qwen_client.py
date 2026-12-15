@@ -187,6 +187,19 @@ def _message_text(content) -> str:
     return ""
 
 
+def _valid_api_base(value: str) -> bool:
+    try:
+        parts = urlsplit(value)
+        _ = parts.port
+        return bool(
+            parts.scheme == 'https' and parts.hostname and not parts.username
+            and not parts.password and not parts.query and not parts.fragment
+            and not any(char.isspace() for char in value)
+        )
+    except ValueError:
+        return False
+
+
 async def complete_chat(prompt: str) -> str:
     if not QWEN_API_KEY:
         logger.warning("Qwen API key is not configured")
@@ -196,8 +209,8 @@ async def complete_chat(prompt: str) -> str:
         return ""
 
     endpoint = f"{QWEN_API_BASE}/chat/completions"
-    if urlsplit(QWEN_API_BASE).scheme != "https":
-        logger.error("Qwen API base must use HTTPS")
+    if not _valid_api_base(QWEN_API_BASE):
+        logger.error("Qwen API base must be a valid HTTPS URL without credentials or query")
         return ""
 
     try:
@@ -205,18 +218,22 @@ async def complete_chat(prompt: str) -> str:
         response = await _post_completion(endpoint, prompt)
 
         if response.status_code != 200:
-            if response.status_code == 429 or response.status_code >= 500:
+            if response.status_code in {401, 403, 429} or response.status_code >= 500:
                 _open_provider_circuit(f"http_{response.status_code}")
             logger.warning("Qwen API returned HTTP %s", response.status_code)
             return ""
 
-        _close_provider_circuit()
         payload = response.json()
-        choices = payload.get("choices") or []
-        if not choices:
+        choices = payload.get("choices") if isinstance(payload, dict) else None
+        first = choices[0] if isinstance(choices, list) and choices else None
+        message = first.get("message") if isinstance(first, dict) else None
+        content = _message_text(message.get("content")) if isinstance(message, dict) else ""
+        if not content:
+            logger.warning("Qwen API returned an empty or invalid completion")
+            _open_provider_circuit("invalid_completion")
             return ""
-        message = choices[0].get("message") or {}
-        return _message_text(message.get("content"))
+        _close_provider_circuit()
+        return content
     except Exception as exc:
         _open_provider_circuit(type(exc).__name__)
         logger.warning("Qwen request failed (%s)", type(exc).__name__)
