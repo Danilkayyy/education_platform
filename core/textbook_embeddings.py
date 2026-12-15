@@ -370,7 +370,13 @@ def _split_paragraphs(text: str) -> List[str]:
     return [block for block in blocks if block]
 
 
+def validate_chunk_settings(chunk_size: int, chunk_overlap: int) -> None:
+    if chunk_size <= 0 or chunk_overlap < 0 or chunk_overlap >= chunk_size:
+        raise ValueError("Chunk size must be positive and overlap must be in [0, chunk size).")
+
+
 def _chunk_paragraphs(paragraphs: List[str], chunk_size: int, chunk_overlap: int) -> List[str]:
+    validate_chunk_settings(chunk_size, chunk_overlap)
     chunks: List[str] = []
     current = ""
 
@@ -525,6 +531,7 @@ def build_textbook_embeddings(
     chunk_overlap: int = 200,
     model_name: str = DEFAULT_EMBEDDING_MODEL,
 ) -> Dict[str, Any]:
+    validate_chunk_settings(chunk_size, chunk_overlap)
     pdf_path = pdf_path or get_default_pdf_path()
     chroma_dir = chroma_dir or get_default_chroma_dir()
     toc_metadata_path = toc_metadata_path or get_default_toc_metadata_path()

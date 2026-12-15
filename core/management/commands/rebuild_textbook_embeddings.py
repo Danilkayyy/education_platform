@@ -2,7 +2,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from core.textbook_embeddings import build_textbook_embeddings
+from core.textbook_embeddings import build_textbook_embeddings, validate_chunk_settings
 
 
 class Command(BaseCommand):
@@ -14,6 +14,11 @@ class Command(BaseCommand):
         parser.add_argument("--chunk-overlap", dest="chunk_overlap", type=int, default=200)
 
     def handle(self, *args, **options):
+        try:
+            validate_chunk_settings(options["chunk_size"], options["chunk_overlap"])
+        except ValueError as exc:
+            raise CommandError(str(exc)) from exc
+
         pdf = Path(options["pdf"]).resolve() if options.get("pdf") else None
         if pdf and not pdf.exists():
             raise CommandError(f"PDF file not found: {pdf}")
