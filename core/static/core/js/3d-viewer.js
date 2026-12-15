@@ -28,6 +28,8 @@ let loadToken = 0;
 let meshRecords = [];
 let selectableMeshes = [];
 let pointerHandler = null;
+let stageObserver = null;
+let resizeFrame = 0;
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -73,6 +75,10 @@ function disposeObject(root) {
 }
 
 function disposeScene() {
+    if (stageObserver) stageObserver.disconnect();
+    stageObserver = null;
+    if (resizeFrame) cancelAnimationFrame(resizeFrame);
+    resizeFrame = 0;
     if (animationFrame) cancelAnimationFrame(animationFrame);
     if (explodeFrame) cancelAnimationFrame(explodeFrame);
     if (pointerFrame) cancelAnimationFrame(pointerFrame);
@@ -195,6 +201,10 @@ function configureRenderer() {
     pointerHandler = handlePointerMove;
     renderer.domElement.addEventListener('pointermove', pointerHandler);
     renderer.domElement.addEventListener('pointerleave', hideTooltip);
+    if (typeof ResizeObserver !== 'undefined') {
+        stageObserver = new ResizeObserver(scheduleViewerResize);
+        stageObserver.observe(stage);
+    }
 }
 
 function frameModel(preserveOrientation, preferredDirection) {
@@ -705,15 +715,24 @@ function bindViewerControls() {
     }
 }
 
-window.addEventListener('resize', function () {
-    if (!renderer || !camera || !stage) return;
-    const width = Math.max(stage.clientWidth, 1);
-    const height = Math.max(stage.clientHeight, 1);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
-    renderer.setSize(width, height);
-    if (currentModel) frameModel();
-});
+function scheduleViewerResize() {
+    if (resizeFrame || !renderer || !camera || !stage) return;
+    resizeFrame = requestAnimationFrame(function () {
+        resizeFrame = 0;
+        if (!renderer || !camera) return;
+        const width = Math.max(stage.clientWidth, 1);
+        const height = Math.max(stage.clientHeight, 1);
+        const aspect = width / height;
+        if (Math.abs(camera.aspect - aspect) < 0.0001 &&
+            renderer.domElement.clientWidth === width && renderer.domElement.clientHeight === height) return;
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height);
+        if (currentModel) frameModel(true);
+    });
+}
+
+window.addEventListener('resize', scheduleViewerResize);
 
 document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && modal && modal.classList.contains('is-open')) {
