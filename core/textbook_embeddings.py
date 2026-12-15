@@ -140,7 +140,15 @@ def get_default_toc_metadata_path() -> Path:
 
 
 def _normalize_lookalikes(text: str) -> str:
-    return text.translate(LATIN_TO_CYRILLIC_LOOKALIKES)
+    # Repair mixed-script OCR words while preserving Latin technical symbols,
+    # material grades, units and model identifiers.
+    def normalize(match):
+        word = match.group(0)
+        if re.search(r'[А-Яа-яЁё]', word) and re.search(r'[A-Za-z]', word):
+            return word.translate(LATIN_TO_CYRILLIC_LOOKALIKES)
+        return word
+
+    return re.sub(r'[A-Za-zА-Яа-яЁё0-9_]+', normalize, text)
 
 
 def _try_decode_cp1251_mojibake(text: str) -> str:
