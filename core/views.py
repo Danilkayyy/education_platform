@@ -11,6 +11,8 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
 from django.core.cache import cache
+from django_redis.exceptions import ConnectionInterrupted
+from redis.exceptions import RedisError
 from .models import AIJob, News, Equipment, Textbook
 from .pdf_security import (
     PageCacheBusyError,
@@ -430,14 +432,18 @@ def ai_ask(request):
 
     minute = int(timezone.now().timestamp() // 60)
     cache_key = f'ai_ask_rate_{request.user.pk}_{minute}'
-    if not cache.add(cache_key, 1, timeout=65):
-        try:
-            request_count = cache.incr(cache_key)
-        except ValueError:
-            cache.set(cache_key, 1, timeout=65)
-            request_count = 1
-        if request_count > 10:
-            return JsonResponse({'error': 'Too many requests'}, status=429)
+    try:
+        if not cache.add(cache_key, 1, timeout=65):
+            try:
+                request_count = cache.incr(cache_key)
+            except ValueError:
+                cache.set(cache_key, 1, timeout=65)
+                request_count = 1
+            if request_count > 10:
+                return JsonResponse({'error': 'Too many requests'}, status=429)
+    except (RedisError, ConnectionInterrupted) as exc:
+        logger.warning('AI rate limiter unavailable (%s)', type(exc).__name__)
+        return JsonResponse({'error': 'AI service is temporarily unavailable'}, status=503)
 
     job = None
     try:
@@ -505,8 +511,12 @@ def ai_status(request):
             logger.debug('Local AI status check failed (%s)', type(exc).__name__)
             return JsonResponse({'status': 'error', 'vectors': 0})
 
-    model_status = cache.get('ai_worker_model_status_v1') or {}
-    worker_online = bool(cache.get('ai_worker_heartbeat_v1'))
+    try:
+        model_status = cache.get('ai_worker_model_status_v1') or {}
+        worker_online = bool(cache.get('ai_worker_heartbeat_v1'))
+    except (RedisError, ConnectionInterrupted) as exc:
+        logger.warning('AI status cache unavailable (%s)', type(exc).__name__)
+        return JsonResponse({'status': 'error', 'vectors': 0}, status=503)
     ready = bool(
         worker_online
         and model_status.get('ready')
