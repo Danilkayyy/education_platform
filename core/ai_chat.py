@@ -701,8 +701,14 @@ class AIChatService:
             if answer and context_results and not grounded_answer:
                 retry_prompt = self._make_prompt(question, context, [])
                 retry_prompt += "\nСформулируй связный ответ своими словами. Не копируй фрагменты дословно. В конце каждого ключевого утверждения поставь номер подтверждающего фрагмента в квадратных скобках, например [1]."
-                answer = await self._qwen_request(retry_prompt)
-                grounded_answer = self._render_grounded_answer(answer, context_results)
+                remaining = QWEN_API_TIMEOUT_SECONDS + 1 - (time.perf_counter() - stage_started)
+                if remaining > 0:
+                    try:
+                        answer = await asyncio.wait_for(self._qwen_request(retry_prompt), timeout=remaining)
+                    except asyncio.TimeoutError:
+                        logger.info("Qwen retry exhausted the generation time budget")
+                        answer = ""
+                    grounded_answer = self._render_grounded_answer(answer, context_results)
             if timings is not None:
                 timings["generation"] = (time.perf_counter() - stage_started) * 1000
 

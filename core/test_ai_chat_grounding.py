@@ -150,6 +150,36 @@ class AnswerRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(generate.await_count, 2)
         search.assert_called_once_with("что такое адсорбер", k=10)
 
+    async def test_retry_shares_the_generation_deadline(self):
+        service = AIChatService.__new__(AIChatService)
+        service.db = object()
+        service.user_histories = {}
+        service.toc_entries = []
+        source = {
+            "page": 657, "chapter": "7", "section": "7.3", "subsection": None,
+            "title": "Адсорберы", "text": "Адсорбер очищает газ.", "_rrf_score": 0.2,
+        }
+
+        async def generate(prompt):
+            calls.append(prompt)
+            if len(calls) == 1:
+                await asyncio.sleep(0.02)
+                return "Ответ без ссылки."
+            await asyncio.sleep(2)
+            return "Поздний ответ [1]."
+
+        calls = []
+        with (
+            patch("core.ai_chat.QWEN_API_TIMEOUT_SECONDS", 0.05),
+            patch.object(service, "_search", return_value=[source]),
+            patch.object(service, "_qwen_request", side_effect=generate),
+        ):
+            answer = await service.ask("demo", "что такое адсорбер")
+
+        self.assertIn("стр. 657", answer)
+        self.assertNotIn("Поздний ответ", answer)
+        self.assertEqual(len(calls), 2)
+
     async def test_empty_qwen_answer_falls_back_to_page_links_without_raw_excerpt(self):
         service = AIChatService.__new__(AIChatService)
         service.db = object()
