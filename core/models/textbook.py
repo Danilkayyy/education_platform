@@ -58,7 +58,8 @@ class Textbook(models.Model):
 
     def __str__(self):
         active = " (активен)" if self.is_active else ""
-        return f"{self.title}{active} - {self.uploaded_at.strftime('%d.%m.%Y')}"
+        date = self.uploaded_at.strftime('%d.%m.%Y') if self.uploaded_at else 'без даты'
+        return f"{self.title}{active} - {date}"
 
     @transaction.atomic
     def save(self, *args, **kwargs):
@@ -109,7 +110,7 @@ class Textbook(models.Model):
 
             def enqueue_textbook_prewarm():
                 try:
-                    from .tasks import prewarm_textbook_cache
+                    from ..tasks import prewarm_textbook_cache
 
                     prewarm_textbook_cache.delay()
                 except Exception:

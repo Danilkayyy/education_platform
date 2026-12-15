@@ -20,3 +20,26 @@ class TextbookSaveTests(TestCase):
         candidate.refresh_from_db()
         self.assertTrue(active.is_active)
         self.assertFalse(candidate.is_active)
+
+    def test_activation_queues_prewarming_after_commit(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from django.test import override_settings
+        from pypdf import PdfWriter
+
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            source = Path(directory) / "textbook" / "versions" / "test.pdf"
+            source.parent.mkdir(parents=True)
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            with source.open("wb") as stream:
+                writer.write(stream)
+            with patch("core.tasks.prewarm_textbook_cache.delay") as enqueue:
+                with self.captureOnCommitCallbacks(execute=True):
+                    Textbook.objects.create(title="Учебник", file="textbook/versions/test.pdf", is_active=True)
+                    enqueue.assert_not_called()
+                enqueue.assert_called_once_with()
+            self.assertTrue((Path(directory) / "textbook" / "base.pdf").is_file())
+
+    def test_unsaved_textbook_has_a_safe_label(self):
+        self.assertIn("Учебник", str(Textbook(title="Учебник")))
