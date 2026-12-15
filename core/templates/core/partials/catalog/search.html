@@ -6,6 +6,11 @@
         <!-- Поиск -->
         <div class="search-section">
             <form method="get" class="search-box">
+                {% for key, values in request.GET.lists %}
+                    {% if key != 'q' and key != 'page' %}
+                        {% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+                    {% endif %}
+                {% endfor %}
                 <input type="text" name="q" class="search-input"
                        placeholder="Поиск по названию, описанию..."
                        value="{{ request.GET.q|default:'' }}">

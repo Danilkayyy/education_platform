@@ -239,6 +239,36 @@ def news_detail(request, news_id):
 
 
 # ========== КАТАЛОГ ОБОРУДОВАНИЯ ==========
+def _catalog_filter_groups(params):
+    definitions = (
+        ('process_level1', 'Тип процесса', Equipment.PROCESS_LEVEL1_CHOICES, True),
+        ('functional_type', 'Функциональный тип', Equipment.FUNCTIONAL_CHOICES, False),
+        ('industry', 'Отрасль', Equipment.INDUSTRY_CHOICES, False),
+        ('stage', 'Стадия процесса', Equipment.STAGE_CHOICES, False),
+        ('phase', 'Фазовое состояние', Equipment.PHASE_CHOICES, True),
+        ('dispersion', 'Дисперсная система', Equipment.DISPERSION_CHOICES, False),
+        ('operation_mode', 'Режим работы', Equipment.OPERATION_MODE_CHOICES, False),
+        ('material', 'Материал исполнения', Equipment.MATERIAL_CHOICES, False),
+        ('sanitary_class', 'Санитарный класс', Equipment.SANITARY_CHOICES, False),
+        ('status', 'Статус', Equipment.STATUS_CHOICES, False),
+    )
+    return [
+        {'name': name, 'label': label, 'choices': choices, 'multiple': multiple,
+         'selected': params.getlist(name)}
+        for name, label, choices, multiple in definitions
+    ]
+
+
+def _catalog_sort_options(params):
+    options = []
+    for value, label in (('name', 'По названию (А-Я)'), ('-name', 'По названию (Я-А)')):
+        query = params.copy()
+        query.pop('page', None)
+        query['sort'] = value
+        options.append({'value': value, 'label': label, 'url': '?' + query.urlencode()})
+    return options
+
+
 def catalog(request):
     # Базовая выборка - только активное оборудование
     equipments = Equipment.objects.filter(is_active=True)
@@ -334,6 +364,13 @@ def catalog(request):
         'feature_filter': feature_filter if feature_filter in feature_queries else '',
         'catalog_querystring': query_params.urlencode(),
         'search_query': search_query,
+        'catalog_filter_groups': _catalog_filter_groups(request.GET),
+        'catalog_sort_options': _catalog_sort_options(request.GET),
+        'catalog_sort': sort if sort in {'name', '-name'} else 'name',
+        'feature_flags': (('has_stirrer', 'С мешалкой'), ('has_jacket', 'С рубашкой'),
+                          ('has_coil', 'Со змеевиком'), ('vacuum', 'Вакуум')),
+        'selected_flags': [name for name in ('has_stirrer', 'has_jacket', 'has_coil', 'vacuum')
+                           if request.GET.get(name, '').lower() in {'true', '1', 'on'}],
     }
     return render(request, 'core/catalog.html', context)
 

@@ -1,13 +1,10 @@
 <!-- Результаты -->
         <div class="results-header">
             <span class="results-count">Найдено: {{ page_obj.paginator.count }} шт.</span>
-            <select class="sort-select" onchange="window.location.href=this.value">
-                <option value="?{% for key,value in request.GET.items %}{% if key != 'sort' %}{{ key }}={{ value }}&{% endif %}{% endfor %}sort=name">
-                    По названию (А-Я)
-                </option>
-                <option value="?{% for key,value in request.GET.items %}{% if key != 'sort' %}{{ key }}={{ value }}&{% endif %}{% endfor %}sort=-name">
-                    По названию (Я-А)
-                </option>
+            <select class="sort-select" aria-label="Сортировка" onchange="window.location.href=this.value">
+                {% for option in catalog_sort_options %}
+                <option value="{{ option.url }}"{% if option.value == catalog_sort %} selected{% endif %}>{{ option.label }}</option>
+                {% endfor %}
             </select>
         </div>
 
