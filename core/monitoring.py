@@ -148,6 +148,13 @@ def _backup_status():
             'backup_last_success': None,
         }
 
+    if not isinstance(payload, dict):
+        return {
+            'backup_healthy': False,
+            'backup_status_text': 'Некорректный файл состояния резервного копирования',
+            'backup_last_success': None,
+        }
+
     raw_last_success = payload.get('last_success')
     last_success = None
     if raw_last_success:
@@ -166,6 +173,8 @@ def _backup_status():
         status_text = 'Последний запуск резервного копирования завершился ошибкой'
     elif not last_success:
         status_text = 'Ежедневная копия ещё не создана'
+    elif age is not None and age < timedelta(0):
+        status_text = 'Время последней копии находится в будущем. Проверьте часы сервера.'
     elif not recent_success:
         status_text = 'Последняя резервная копия старше 26 часов'
     elif state == 'running':
