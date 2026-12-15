@@ -221,21 +221,33 @@ docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-text
 
 ### Обновление кода после перехода сервера на Docker
 
-После проверки изменений в GitHub обновите сервер из рабочего каталога. Скрипт проверит Compose-конфигурацию, соберёт образ через Buildx Bake с нужным разрешением `network.host`, запустит резервное копирование до миграций, обновит web и worker и проверит готовность AI-воркера и HTTP healthcheck. Выполняйте его после перехода Nginx и Celery на контейнеры.
+На сервере храните рабочий репозиторий и отдельный каталог релиза. Перед обновлением убедитесь, что рабочая копия чистая и доступ к GitHub настроен. Команды ниже выполняются от пользователя приложения. Каталог релиза должен быть новым.
 
 ```bash
-cd /home/obuhov/workspaces/education-platform-live-pdf-lock-20261214
-git pull --ff-only education main
-sudo bash ops/deploy/update_server.sh
+repo=/home/obuhov/workspaces/education-platform-main
+test -z "$(git -C "$repo" status --porcelain)" || exit 1
+git -C "$repo" fetch origin main
+git -C "$repo" merge --ff-only origin/main
+revision=$(git -C "$repo" rev-parse --short HEAD)
+release="/home/obuhov/workspaces/education-platform-live-$revision"
+mkdir "$release"
+git -C "$repo" archive HEAD | tar -x -C "$release"
+ln -s /home/obuhov/backend/media "$release/media"
+ln -s /home/obuhov/backend/staticfiles "$release/staticfiles"
+ln -s /home/obuhov/backend/core/chroma_db "$release/core/chroma_db"
+sudo bash "$release/ops/deploy/update_server.sh"
 ```
 
-Скрипт завершится с ошибкой при неуспешной проверке; в этом случае сначала изучите состояние контейнеров и журнал приложения, прежде чем повторять обновление. Для диагностики проверяйте контейнеры приложения, логи Docker и хостовые службы базы, Redis и Nginx:
+Скрипт проверяет Compose, собирает образ, запускает резервное копирование и обновляет web и worker. После запуска он проверяет HTTP и AI-воркер. При ошибке переключения скрипт восстанавливает предыдущий образ, если он доступен. Откат образа не отменяет миграции PostgreSQL. Миграции должны сохранять совместимость с предыдущей версией приложения.
+
+Каталоги данных и файлы окружения должны уже существовать. Значения `APP_UID` и `APP_GID` при необходимости передайте через окружение `sudo`. Не запускайте обновление одновременно из разных каталогов.
+
+Для диагностики проверяйте контейнеры, журналы и службы хоста из каталога активного релиза:
 
 ```bash
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml ps
 docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml logs --since 1h web worker
 systemctl is-active postgresql redis-server nginx
-docker compose --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f compose.server.yaml exec -T web python /app/ops/docker/healthcheck.py 8001
 sudo journalctl -u nginx --since today
 ```
 
