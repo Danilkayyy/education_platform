@@ -18,7 +18,7 @@ from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
 
 from .rag_retrieval import BM25Index, document_key
-from .rag_reranker import rerank_results
+from .rag_reranker import candidate_limit, rerank_results
 from .textbook_embeddings import _clean_text, _get_embeddings
 from .qwen_client import (
     QWEN_API_KEY,
@@ -257,15 +257,19 @@ class AIChatService:
         return [query] if query else []
 
     def _similarity_search(self, query: str, k: int) -> List[Document]:
+        if k <= 0:
+            return []
         store = self.db
         cached = getattr(self, "_dense_documents", None)
         if cached is None or cached[0] is not store:
             return store.similarity_search(query, k=k)
 
         _, embedding, documents = cached
+        if not documents:
+            return []
         query_vector = embedding.embed_query(query)
         result = store._collection.query(
-            query_embeddings=[query_vector], n_results=k, include=[]
+            query_embeddings=[query_vector], n_results=min(k, len(documents)), include=[]
         )
         try:
             return [documents[doc_id] for doc_id in result["ids"][0]]
@@ -315,10 +319,11 @@ class AIChatService:
             result["_rrf_score"] += weight / (RRF_RANK_CONSTANT + rank)
 
         try:
+            pool_size = max(k * 5, AI_CONTEXT_MAX_RESULTS, candidate_limit())
             for variant in self._query_variants(query):
                 docs = self._similarity_search(
                     variant,
-                    k=max(AI_DENSE_SEARCH_CANDIDATES, k),
+                    k=max(AI_DENSE_SEARCH_CANDIDATES, pool_size),
                 )
                 for rank, doc in enumerate(docs, start=1):
                     add_result(doc.page_content, doc.metadata, rank)
@@ -326,7 +331,7 @@ class AIChatService:
                 if self.bm25:
                     lexical_results = self.bm25.search(
                         variant,
-                        k=max(AI_LEXICAL_SEARCH_CANDIDATES, k),
+                        k=max(AI_LEXICAL_SEARCH_CANDIDATES, pool_size),
                     )
                     for rank, result in enumerate(lexical_results, start=1):
                         add_result(
@@ -341,7 +346,7 @@ class AIChatService:
                 key=lambda result: (-result["_rrf_score"], result["_first_seen"]),
             )
             results = rerank_results(
-                query, ordered[: max(k * 5, AI_CONTEXT_MAX_RESULTS)]
+                query, ordered[:pool_size]
             )
             if results:
                 try:

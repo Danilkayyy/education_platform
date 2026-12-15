@@ -25,6 +25,11 @@ def _env_int(name: str, default: int, minimum: int, maximum: int) -> int:
     return max(minimum, min(value, maximum))
 
 
+def candidate_limit() -> int:
+    """Return the configured maximum number of cross-encoder candidates."""
+    return _env_int("RAG_RERANKER_CANDIDATES", 50, 10, 100)
+
+
 def _is_enabled(override: Optional[bool] = None) -> bool:
     if override is not None:
         return override
@@ -112,8 +117,7 @@ def rerank_results(
     if not results or not query.strip() or not _is_enabled(enabled):
         return results
 
-    candidate_limit = _env_int("RAG_RERANKER_CANDIDATES", 50, 10, 100)
-    candidates = results[:candidate_limit]
+    candidates = results[:candidate_limit()]
     if len(candidates) < 2:
         return results
 

@@ -66,3 +66,18 @@ class TextbookSearchCacheTests(SimpleTestCase):
             self.service._search("What is adsorption?")
 
         self.assertEqual(self.service._similarity_search.call_count, 2)
+
+    def test_configured_reranker_pool_is_not_truncated_to_fifty(self):
+        documents = [
+            Document(page_content=f"Excerpt {index}", metadata={"page": index + 1})
+            for index in range(75)
+        ]
+        self.service._similarity_search.return_value = documents
+        with (
+            patch.dict(os.environ, {"RAG_RERANKER_CANDIDATES": "75"}),
+            patch("core.ai_chat.rerank_results", side_effect=lambda query, rows: rows) as rerank,
+        ):
+            self.service._search("pool size test", k=10)
+
+        self.service._similarity_search.assert_called_once_with("pool size test", k=75)
+        self.assertEqual(len(rerank.call_args.args[1]), 75)
