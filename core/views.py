@@ -215,6 +215,20 @@ class RateLimitedLoginView(LoginView):
 # ========== АВТОРИЗАЦИЯ ==========
 def register(request):
     if request.method == 'POST':
+        ip_address = (
+            request.META.get('HTTP_X_REAL_IP') or request.META.get('REMOTE_ADDR', '')
+        )[:128]
+        key = _login_failure_key('registration-ip', ip_address)
+        try:
+            if cache.add(key, 1, timeout=settings.AUTH_REGISTRATION_WINDOW):
+                attempts = 1
+            else:
+                attempts = cache.incr(key)
+        except Exception as exc:
+            logger.warning('Registration limiter unavailable (%s)', type(exc).__name__)
+            return HttpResponse('Регистрация временно недоступна.', status=503)
+        if attempts > settings.AUTH_REGISTRATION_MAX_ATTEMPTS:
+            return HttpResponse('Слишком много попыток регистрации. Повторите позже.', status=429)
         form = UserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
