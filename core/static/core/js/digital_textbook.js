@@ -7,6 +7,7 @@
     let zoom = 1.0;
     let renderQueue = Promise.resolve();
     let pendingRenderPage = null;
+    let renderRevision = 0;
     let sendingQuestion = false;
     const pageCache = new Map();
     const MAX_CACHED_PAGES = 8;
@@ -134,17 +135,19 @@
         );
     }
 
-    async function renderPageCore(pageNum) {
+    async function renderPageCore(pageNum, revision) {
         pageNum = normalizePageNum(pageNum);
         if (totalPages <= 0) {
             throw new Error('pdf_not_found');
         }
 
         const pdfData = await loadPageData(pageNum);
+        if (revision !== renderRevision) return;
         const loadingTask = getPdfJs().getDocument({ data: pdfData.slice() });
         try {
             const pdf = await loadingTask.promise;
             const page = await pdf.getPage(1);
+            if (revision !== renderRevision) return;
             const containerWidth = Math.max(pdfViewer.clientWidth - 40, 100);
             const baseViewport = page.getViewport({ scale: 1.0 });
             const cssScale = containerWidth / baseViewport.width * zoom;
@@ -172,31 +175,31 @@
             await loadingTask.destroy().catch(() => {});
         }
 
-        currentPage = pageNum;
-        updatePageInfo();
-        hidePdfError();
+        if (revision === renderRevision) {
+            hidePdfError();
+        }
     }
 
     function renderPage(pageNum) {
         pageNum = normalizePageNum(pageNum);
         currentPage = pageNum;
         updatePageInfo();
-        pendingRenderPage = pageNum;
+        renderRevision += 1;
+        pendingRenderPage = { page: pageNum, revision: renderRevision };
 
         renderQueue = renderQueue
             .then(async () => {
                 while (pendingRenderPage !== null) {
-                    const targetPage = pendingRenderPage;
+                    const target = pendingRenderPage;
                     pendingRenderPage = null;
-                    await renderPageCore(targetPage);
+                    try {
+                        await renderPageCore(target.page, target.revision);
+                    } catch (error) {
+                        if (target.revision !== renderRevision || isBenignRenderError(error)) continue;
+                        console.error('Ошибка загрузки страницы:', error);
+                        showPdfError('Не удалось загрузить страницу. Попробуйте ещё раз или обновите страницу.');
+                    }
                 }
-            })
-            .catch((error) => {
-                if (isBenignRenderError(error)) {
-                    return;
-                }
-                console.error('Ошибка загрузки страницы:', error);
-                showPdfError('Не удалось загрузить страницу. Попробуйте ещё раз или обновите страницу.');
             });
 
         return renderQueue;
