@@ -83,6 +83,11 @@ class GroundedAnswerTests(unittest.TestCase):
         self.assertIn("поясняющий текст из других фрагментов", prompt)
         self.assertIn("Не цитируй фрагменты дословно", prompt)
 
+    def test_rejects_citation_only_answers(self):
+        for answer in ("Смотрите стр. 657.", "Источник [1].", "Глава 7, раздел 7.3, стр. 657."):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.service._render_grounded_answer(answer, self.sources), "")
+
     def test_explicit_citation_to_supplied_page_keeps_the_answer(self):
         answer = "Адсорбер очищает газовую смесь при контакте с адсорбентом (стр. 657)."
         rendered = self.service._render_grounded_answer(answer, self.sources)

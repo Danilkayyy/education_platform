@@ -516,6 +516,17 @@ class AIChatService:
         if not references and not page_references:
             return ""
 
+        # A citation-only response provides navigation but no answer.
+        body = _SOURCE_REFERENCE.sub(" ", _PAGE_REFERENCE.sub(" ", answer))
+        words = re.findall(r"[А-Яа-яЁёA-Za-z]{2,}", body.lower())
+        citation_words = {
+            "источник", "источники", "страница", "странице", "страницы", "глава",
+            "главе", "раздел", "разделе", "см", "смотрите", "подробнее", "учебник",
+            "учебнике", "указано", "описано", "приведено", "ответ", "вопрос",
+        }
+        if len([word for word in words if word not in citation_words]) < 3:
+            return ""
+
         by_source = {}
         by_page = {}
         for index, result in enumerate(context_results, start=1):
