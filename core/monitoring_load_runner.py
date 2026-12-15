@@ -1,6 +1,7 @@
 """Run a bounded, read-only HTTP workload for the monitoring dashboard."""
 
 import asyncio
+import math
 from importlib import import_module
 import random
 import time
@@ -31,6 +32,14 @@ REQUEST_DELAY_MIN_SECONDS = 8
 REQUEST_DELAY_MAX_SECONDS = 18
 MAX_CONNECTIONS = 300
 RANGE_BYTES = 64 * 1024
+
+
+def _percentile_95(values):
+    # Nearest-rank p95 over all completed requests.
+    if not values:
+        return None
+    ordered = sorted(values)
+    return round(ordered[math.ceil(0.95 * len(ordered)) - 1], 1)
 
 
 def _now():
@@ -149,8 +158,7 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
                 latency = (time.monotonic() - request_started) * 1000
                 stats['latency_total_ms'] += latency
                 stats['latencies'].append(latency)
-                if len(stats['latencies']) > 1000:
-                    del stats['latencies'][:len(stats['latencies']) - 1000]
+                # The fixed duration and minimum think time bound the sample size.
 
                 wait_seconds = random.uniform(
                     REQUEST_DELAY_MIN_SECONDS,
@@ -200,6 +208,7 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
                 'requests_total': current_count,
                 'requests_per_second': stats['responses_per_second'],
                 'errors': stats['errors'],
+                'p95_latency_ms': _percentile_95(stats['latencies']),
                 'average_latency_ms': round(
                     stats['latency_total_ms'] / current_count, 1
                 ) if current_count else 0,
@@ -214,8 +223,6 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
             if isinstance(outcome, BaseException):
                 raise RuntimeError("A virtual user failed unexpectedly") from outcome
 
-    latencies = sorted(stats['latencies'])
-    p95_index = max(0, min(len(latencies) - 1, int(len(latencies) * 0.95))) if latencies else 0
     state.update({
         'status': 'stopped' if stopped_early else 'complete',
         'active_users': 0,
@@ -225,7 +232,7 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
         'average_latency_ms': round(
             stats['latency_total_ms'] / stats['requests_total'], 1
         ) if stats['requests_total'] else 0,
-        'p95_latency_ms': round(latencies[p95_index], 1) if latencies else 0,
+        'p95_latency_ms': _percentile_95(stats['latencies']),
         'finished_at': _now(),
         'updated_at': _now(),
     })
