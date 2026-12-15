@@ -380,7 +380,9 @@ def catalog(request):
     # === ФИЛЬТР ПО 3-му УРОВНЮ (функциональный тип) ===
     functional_type = request.GET.get('functional_type')
     if functional_type:
-        equipments = equipments.filter(functional_type=functional_type)
+        valid_types = dict(Equipment.FUNCTIONAL_CHOICES)
+        equipments = (equipments.filter(functional_type=functional_type)
+                      if functional_type in valid_types else equipments.none())
 
     # Multi-select fields are stored as comma-separated values. Older records
     # may still use the corresponding single-value field.

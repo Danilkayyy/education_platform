@@ -42,3 +42,6 @@ class CatalogMultiValueFilterTests(TestCase):
 
     def test_unknown_choices_do_not_broaden_results(self):
         self.assertEqual(self.matching_ids(phase="unknown"), set())
+
+    def test_functional_type_must_be_a_known_choice(self):
+        self.assertEqual(self.matching_ids(functional_type="invalid"), set())
