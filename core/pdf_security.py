@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import logging
 import os
 import tempfile
 from functools import lru_cache
@@ -11,6 +12,11 @@ from typing import Optional
 from django.conf import settings
 from django.core.cache import cache
 from pypdf import PdfReader, PdfWriter
+from django_redis.exceptions import ConnectionInterrupted
+from redis.exceptions import RedisError
+
+
+logger = logging.getLogger(__name__)
 
 
 def get_textbook_pdf_path() -> str:
@@ -88,15 +94,20 @@ def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tu
 
     lock = None
     acquired = False
-    try:
-        lock = __import__('django.core.cache', fromlist=['cache']).cache.lock(
-            f'pdf-page:{version}:{int(page_number)}', timeout=300, blocking_timeout=120
-        )
-        acquired = lock.acquire(blocking=True)
-    except Exception:
-        # A non-Redis local cache cannot coordinate processes; atomic replace below
-        # still prevents partially written files from being served.
-        lock = None
+    # LocMemCache has no distributed lock. Atomic replacement still protects
+    # readers during local development.
+    lock_factory = getattr(cache, 'lock', None)
+    if lock_factory is not None:
+        try:
+            lock = lock_factory(
+                f'pdf-page:{version}:{int(page_number)}',
+                timeout=300,
+                blocking_timeout=1,
+            )
+            acquired = lock.acquire(blocking=True)
+        except (RedisError, ConnectionInterrupted) as exc:
+            logger.warning('PDF cache lock unavailable', exc_info=True)
+            raise PageCacheBusyError("PDF cache lock unavailable") from exc
 
     if lock is not None and not acquired:
         if target.is_file() and target.stat().st_size:
@@ -121,7 +132,12 @@ def get_cached_page_path(page_number: int, pdf_path: Optional[str] = None) -> tu
         return target, version
     finally:
         if lock is not None and acquired:
-            lock.release()
+            try:
+                lock.release()
+            except (RedisError, ConnectionInterrupted):
+                # The lease may have expired or Redis may have disconnected.
+                # A completed, atomically written page remains usable.
+                logger.warning('PDF cache lock release failed', exc_info=True)
 
 
 def check_request_origin(request) -> bool:
