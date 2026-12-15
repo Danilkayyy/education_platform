@@ -10,7 +10,8 @@ from django.utils import timezone
 
 from .ai_queue import release_ai_slot
 from .models import AIJob, Equipment
-from .pdf_security import get_cached_page_path, get_pdf_page_count
+from .pdf_security import PageCacheBusyError, get_cached_page_path, get_pdf_page_count
+from pypdf.errors import PdfReadError
 from .rag_reranker import warm_reranker
 
 logger = logging.getLogger(__name__)
@@ -158,7 +159,13 @@ def prewarm_textbook_cache(max_pages: int = 25):
         ).order_by('bookmark_page').values_list('bookmark_page', flat=True).distinct()
         pages.extend(bookmarks[:remaining])
 
+    warmed = 0
     for page_number in pages:
-        get_cached_page_path(page_number)
-    logger.info('Warmed %s textbook pages for the active PDF', len(pages))
-    return len(pages)
+        try:
+            get_cached_page_path(page_number)
+            warmed += 1
+        except (PageCacheBusyError, OSError, PdfReadError, ValueError) as exc:
+            # One unavailable page must not prevent the remaining pages warming.
+            logger.warning('Could not warm textbook page %s (%s)', page_number, type(exc).__name__)
+    logger.info('Warmed %s of %s textbook pages for the active PDF', warmed, len(pages))
+    return warmed
