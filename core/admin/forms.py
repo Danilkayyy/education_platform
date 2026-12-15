@@ -284,6 +284,16 @@ class EquipmentAdminForm(forms.ModelForm):
                 # so replace it with the values expected by CheckboxSelectMultiple.
                 self.initial[field_name] = selected
 
+    def clean(self):
+        from ..resource_urls import safe_resource_url
+
+        cleaned = super().clean()
+        for field in ('path_to_vr', 'path_to_trainer', 'path_to_3d'):
+            value = cleaned.get(field)
+            if value and not safe_resource_url(value):
+                self.add_error(field, 'Укажите HTTP(S)-ссылку или путь от корня сайта.')
+        return cleaned
+
     def save(self, commit=True):
         instance = super().save(commit=False)
         for field in self.MULTIPLE_FIELDS:

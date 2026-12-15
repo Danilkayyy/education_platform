@@ -36,14 +36,14 @@
                 </div>
 
                 <div class="card-links">
-                    {% if item.path_to_3d or item.model_3d_file %}
+                    {% if item.safe_model_url or item.model_3d_file %}
                         <a href="{% url 'equipment_detail' item.id %}" class="card-link">3D</a>
                     {% endif %}
-                    {% if item.path_to_vr %}
-                        <a href="{{ item.path_to_vr }}" class="card-link" target="_blank">VR</a>
+                    {% if item.safe_vr_url %}
+                        <a href="{{ item.safe_vr_url }}" class="card-link" target="_blank">VR</a>
                     {% endif %}
-                    {% if item.path_to_trainer %}
-                        <a href="{{ item.path_to_trainer }}" class="card-link" target="_blank">Тренажер</a>
+                    {% if item.safe_trainer_url %}
+                        <a href="{{ item.safe_trainer_url }}" class="card-link" target="_blank">Тренажер</a>
                     {% endif %}
                 </div>
 

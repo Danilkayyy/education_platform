@@ -193,6 +193,22 @@ class Equipment(models.Model):
     path_to_vr = models.CharField(max_length=500, verbose_name="Путь к VR модели", blank=True, null=True)
     path_to_trainer = models.CharField(max_length=500, verbose_name="Путь к тренажеру", blank=True, null=True)
 
+    @property
+    def safe_model_url(self):
+        from ..resource_urls import safe_resource_url
+        return safe_resource_url(self.path_to_3d)
+
+    @property
+    def safe_vr_url(self):
+        from ..resource_urls import safe_resource_url
+        return safe_resource_url(self.path_to_vr)
+
+    @property
+    def safe_trainer_url(self):
+        from ..resource_urls import safe_resource_url
+        return safe_resource_url(self.path_to_trainer)
+
+
     # === 1-й УРОВЕНЬ (ОДИНОЧНЫЙ ВЫБОР) ===
     PROCESS_LEVEL1_CHOICES = [
         ('mechanical', 'оборудование для механических процессов'),

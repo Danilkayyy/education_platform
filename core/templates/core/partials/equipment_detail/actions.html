@@ -1,10 +1,10 @@
 <!-- Кнопки действий -->
                 <div class="action-buttons">
                     <!-- Кнопка 3D модели -->
-                    {% if equipment.model_3d_file %}
+                    {% if equipment.model_3d_file or equipment.safe_model_url %}
                         <button type="button"
                                 class="action-btn model3d-btn js-open-3d-viewer"
-                                data-model-url="{{ equipment.model_3d_file.url }}"
+                                data-model-url="{% if equipment.model_3d_file %}{{ equipment.model_3d_file.url }}{% else %}{{ equipment.safe_model_url }}{% endif %}"
                                 data-model-title="{{ equipment.name }}">
                             <svg class="model3d-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                 <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
@@ -24,8 +24,8 @@
                     {% endif %}
 
                     <!-- Кнопка VR модели -->
-                    {% if equipment.path_to_vr %}
-                        <a href="{{ equipment.path_to_vr }}"
+                    {% if equipment.safe_vr_url %}
+                        <a href="{{ equipment.safe_vr_url }}"
                            class="action-btn vr-btn"
                            target="_blank"
                            style="background: linear-gradient(135deg, #9b59b6, #8e44ad);">
@@ -60,8 +60,8 @@
                                 {% endif %}
                             </span>
                         </a>
-                    {% elif equipment.path_to_trainer %}
-                        <a href="{{ equipment.path_to_trainer }}"
+                    {% elif equipment.safe_trainer_url %}
+                        <a href="{{ equipment.safe_trainer_url }}"
                            class="action-btn trainer-btn"
                            target="_blank"
                            style="background: linear-gradient(135deg, #e67e22, #d35400);">
