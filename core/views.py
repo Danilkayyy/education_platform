@@ -25,6 +25,7 @@ import json
 import hashlib
 import hmac
 import logging
+import re
 import os
 import asyncio
 import uuid
@@ -47,6 +48,18 @@ def _validated_choice_values(values, choices):
             selected.append(value)
             seen.add(value)
     return selected
+
+
+def _catalog_multi_filter(queryset, values, field, legacy_field, choices):
+    """Match complete values in comma-separated fields, with legacy fallback."""
+    selected = _validated_choice_values(values, choices)
+    if not selected:
+        return queryset.none()
+    pattern = r"(^|,)\s*(" + "|".join(re.escape(value) for value in selected) + r")\s*(,|$)"
+    condition = models.Q(**{f"{field}__regex": pattern})
+    if legacy_field:
+        condition |= models.Q(**{field: "", f"{legacy_field}__in": selected})
+    return queryset.filter(condition)
 
 
 def _login_failure_key(kind, value):
@@ -239,69 +252,37 @@ def catalog(request):
     if functional_type:
         equipments = equipments.filter(functional_type=functional_type)
 
-    # === ФИЛЬТР ПО ОТРАСЛИ ===
-    industry = request.GET.get('industry')
-    if industry:
-        equipments = equipments.filter(industry=industry)
+    # Multi-select fields are stored as comma-separated values. Older records
+    # may still use the corresponding single-value field.
+    multi_filters = (
+        ('industry', 'industries', 'industry', Equipment.INDUSTRY_CHOICES),
+        ('stage', 'stages', 'stage', Equipment.STAGE_CHOICES),
+        ('phase', 'phases', 'phase', Equipment.PHASE_CHOICES),
+        ('dispersion', 'dispersions', 'dispersion', Equipment.DISPERSION_CHOICES),
+        ('operation_mode', 'operation_modes', 'operation_mode', Equipment.OPERATION_MODE_CHOICES),
+        ('material', 'materials', 'material', Equipment.MATERIAL_CHOICES),
+        ('sanitary_class', 'sanitary_classes', 'sanitary_class', Equipment.SANITARY_CHOICES),
+        ('status', 'statuses', 'status', Equipment.STATUS_CHOICES),
+    )
+    for parameter, field, legacy_field, choices in multi_filters:
+        values = request.GET.getlist(parameter)
+        if values and any(values):
+            equipments = _catalog_multi_filter(equipments, values, field, legacy_field, choices)
 
-    # === ФИЛЬТР ПО СТАДИИ ===
-    stage = request.GET.get('stage')
-    if stage:
-        equipments = equipments.filter(stage=stage)
-
-    # === ФИЛЬТР ПО ФАЗОВОМУ СОСТОЯНИЮ ===
-    phase_values = request.GET.getlist('phase')
-    if phase_values:
-        phase = _validated_choice_values(phase_values, Equipment.PHASE_CHOICES)
-        equipments = (
-            equipments.filter(phase__in=phase) if phase else equipments.none()
-        )
-
-    # === ФИЛЬТР ПО ДИСПЕРСНОЙ СИСТЕМЕ ===
-    dispersion = request.GET.get('dispersion')
-    if dispersion:
-        equipments = equipments.filter(dispersion=dispersion)
-
-    # === ФИЛЬТР ПО РЕЖИМУ РАБОТЫ ===
-    operation_mode = request.GET.get('operation_mode')
-    if operation_mode:
-        equipments = equipments.filter(operation_mode=operation_mode)
-
-    # === ФИЛЬТР ПО МАТЕРИАЛУ ===
-    material = request.GET.get('material')
-    if material:
-        equipments = equipments.filter(material=material)
-
-    # === ФИЛЬТР ПО САНИТАРНОМУ КЛАССУ ===
-    sanitary_class = request.GET.get('sanitary_class')
-    if sanitary_class:
-        equipments = equipments.filter(sanitary_class=sanitary_class)
-
-    # === ФИЛЬТР ПО СТАТУСУ ===
-    status = request.GET.get('status')
-    if status:
-        equipments = equipments.filter(status=status)
-
-    # === ФИЛЬТР ПО КОНСТРУКТИВНЫМ ОСОБЕННОСТЯМ ===
-    has_stirrer = request.GET.get('has_stirrer')
-    if has_stirrer:
-        equipments = equipments.filter(has_stirrer=True)
-
-    has_jacket = request.GET.get('has_jacket')
-    if has_jacket:
-        equipments = equipments.filter(has_jacket=True)
-
-    has_coil = request.GET.get('has_coil')
-    if has_coil:
-        equipments = equipments.filter(has_coil=True)
-
-    vacuum = request.GET.get('vacuum')
-    if vacuum:
-        equipments = equipments.filter(vacuum=True)
+    for parameter, feature in (
+        ('has_stirrer', 'stirrer'), ('has_jacket', 'jacket'), ('has_coil', 'coil'),
+    ):
+        if request.GET.get(parameter, '').lower() in {'true', '1', 'on'}:
+            equipments = equipments.filter(
+                models.Q(construction_features__regex=rf'(^|,)\s*{feature}\s*(,|$)')
+                | models.Q(construction_features='', **{parameter: True})
+            )
+    if request.GET.get('vacuum', '').lower() in {'true', '1', 'on'}:
+        equipments = equipments.filter(conditions__regex=r'(^|,)\s*vacuum\s*(,|$)')
 
     # === СОРТИРОВКА ===
     sort = request.GET.get('sort')
-    equipments = equipments.order_by(sort if sort in {'name', '-name'} else 'name')
+    equipments = equipments.order_by(sort if sort in {'name', '-name'} else 'name', 'pk')
 
     # === ПАГИНАЦИЯ ===
     paginator = Paginator(equipments, 12)
