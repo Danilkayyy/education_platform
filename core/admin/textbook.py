@@ -157,11 +157,9 @@ class TextbookAdmin(admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
-        if obj.is_active:
-            self.message_user(request,
-                              f"✅ Учебник '{obj.title}' активирован и скопирован как base.pdf. "
-                              f"Страниц: {obj.page_count}, Размер: {obj.file_size}"
-                              )
+        if obj.is_active and {'is_active', 'file'} & set(form.changed_data):
+            self.message_user(request, f'Учебник «{obj.title}» активирован.', level=messages.SUCCESS)
+            self._warn_index_rebuild(request)
 
     actions = ['activate_selected']
 
