@@ -6,20 +6,20 @@
                     <span>v1.0</span>
                 </h2>
                 <div class="pdf-controls">
-                    <button type="button" onclick="previousPage()" title="Предыдущая страница">◀</button>
+                    <button type="button" onclick="previousPage()" title="Предыдущая страница" aria-label="Предыдущая страница">◀</button>
                     <span id="pageInfo">Страница <span id="currentPage">1</span> / <span id="totalPages">...</span> <span id="pageZoom">(100%)</span></span>
-                    <button type="button" onclick="nextPage()" title="Следующая страница">▶</button>
+                    <button type="button" onclick="nextPage()" title="Следующая страница" aria-label="Следующая страница">▶</button>
                     <div class="page-jump">
-                        <input type="number" id="pageInput" min="1" placeholder="Стр." onkeydown="if(event.key==='Enter'){event.preventDefault();jumpToPage();}">
-                        <button type="button" onclick="jumpToPage()" title="Перейти">OK</button>
+                        <input type="number" id="pageInput" aria-label="Номер страницы" min="1" placeholder="Стр." onkeydown="if(event.key==='Enter'){event.preventDefault();jumpToPage();}">
+                        <button type="button" onclick="jumpToPage()" title="Перейти" aria-label="Перейти к странице">OK</button>
                     </div>
-                    <button type="button" onclick="zoomIn()" title="Увеличить">+</button>
-                    <button type="button" onclick="zoomOut()" title="Уменьшить">−</button>
+                    <button type="button" onclick="zoomIn()" title="Увеличить" aria-label="Увеличить масштаб">+</button>
+                    <button type="button" onclick="zoomOut()" title="Уменьшить" aria-label="Уменьшить масштаб">−</button>
                 </div>
             </div>
             <div class="pdf-viewer">
-                <div id="pdfErrorBanner" style="display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#c0392b;color:#fff;padding:8px 16px;border-radius:8px;font-size:13px;z-index:200;max-width:90%;text-align:center;"></div>
-                <canvas id="pdf-canvas"></canvas>
+                <div id="pdfErrorBanner" role="alert" style="display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#c0392b;color:#fff;padding:8px 16px;border-radius:8px;font-size:13px;z-index:200;max-width:90%;text-align:center;"></div>
+                <canvas id="pdf-canvas" role="img" aria-label="Страница учебника"></canvas>
                 <div class="page-info-overlay" id="pageInfoOverlay">
                     Страница <span id="overlayPage">1</span>
                 </div>
