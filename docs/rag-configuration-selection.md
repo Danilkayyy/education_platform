@@ -5,11 +5,8 @@ The AI worker and index must already be available. Run this manually on the
 server when load permits. Each run executes all 40 queries.
 
 ```bash
-mkdir -p /tmp/rag-benchmark
-for k in 20 30 40 50 60 70; do
-  RAG_RERANKER_CANDIDATES="$k" python manage.py evaluate_textbook_rag \
-    --output "/tmp/rag-benchmark/k-$k.json" > /dev/null || break
-done
+python manage.py benchmark_rag_grid --output-dir /tmp/rag-benchmark \
+  --candidates 20 30 40 50 60 70
 python manage.py select_rag_configuration /tmp/rag-benchmark/k-*.json \
   --min-recall 0.8 --max-latency-ms 4000
 ```
