@@ -8,6 +8,7 @@
     let renderQueue = Promise.resolve();
     let pendingRenderPage = null;
     let renderRevision = 0;
+    let activePdfRequest = null;
     let sendingQuestion = false;
     const pageCache = new Map();
     const MAX_CACHED_PAGES = 8;
@@ -49,24 +50,31 @@
     async function fetchPdfPage(pageNum, revision) {
         const params = new URLSearchParams({ page: String(pageNum) });
         if (window.TEXTBOOK_VERSION) params.set('version', window.TEXTBOOK_VERSION);
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-            if (revision !== renderRevision) throw new DOMException('Aborted', 'AbortError');
-            const response = await fetch(`${pdfPageUrl}?${params}`, {
-                credentials: 'same-origin',
-                cache: 'no-store',
-            });
-            if (response.redirected || response.status === 401) throw new Error('session_expired');
-            if (response.status === 409) {
-                pageCache.clear();
-                throw new Error('textbook_changed');
+        const controller = new AbortController();
+        activePdfRequest = controller;
+        try {
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                if (revision !== renderRevision) throw new DOMException('Aborted', 'AbortError');
+                const response = await fetch(`${pdfPageUrl}?${params}`, {
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    signal: controller.signal,
+                });
+                if (response.redirected || response.status === 401) throw new Error('session_expired');
+                if (response.status === 409) {
+                    pageCache.clear();
+                    throw new Error('textbook_changed');
+                }
+                if (response.status === 503 && attempt < 2) {
+                    const delay = Math.min(3000, Math.max(500, Number(response.headers.get('Retry-After')) * 1000 || 1000));
+                    await sleep(delay);
+                    continue;
+                }
+                if (!response.ok) throw new Error(`page_request_failed_${response.status}`);
+                return new Uint8Array(await response.arrayBuffer());
             }
-            if (response.status === 503 && attempt < 2) {
-                const delay = Math.min(3000, Math.max(500, Number(response.headers.get('Retry-After')) * 1000 || 1000));
-                await sleep(delay);
-                continue;
-            }
-            if (!response.ok) throw new Error(`page_request_failed_${response.status}`);
-            return new Uint8Array(await response.arrayBuffer());
+        } finally {
+            if (activePdfRequest === controller) activePdfRequest = null;
         }
     }
 
@@ -197,6 +205,7 @@
         currentPage = pageNum;
         updatePageInfo();
         renderRevision += 1;
+        if (activePdfRequest) activePdfRequest.abort();
         pendingRenderPage = { page: pageNum, revision: renderRevision };
 
         renderQueue = renderQueue
@@ -347,6 +356,7 @@
                 response = await fetch(`/ai/jobs/${encodeURIComponent(jobId)}/`, {
                     headers: { 'Accept': 'application/json' },
                     cache: 'no-store',
+                signal: controller.signal,
                 });
                 networkFailures = 0;
             } catch (error) {

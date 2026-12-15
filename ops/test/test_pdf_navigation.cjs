@@ -11,6 +11,7 @@ function browser() {
     const listeners = {};
     const elements = new Map();
     const rendered = [];
+    const signals = [];
     let resolveFirst, rejectFirst;
     let firstUsed = false;
     const first = new Promise((resolve, reject) => { resolveFirst = resolve; rejectFirst = reject; });
@@ -44,17 +45,18 @@ function browser() {
     const response = number => ({
         ok: true, arrayBuffer: async () => Uint8Array.of(number).buffer,
     });
-    const fetch = async url => {
+    const fetch = async (url, options) => {
+        signals.push(options.signal);
         const number = Number(new URLSearchParams(url.split('?')[1]).get('page'));
         if (number === 1 && !firstUsed) { firstUsed = true; return first; }
         return response(number);
     };
     vm.runInNewContext(source, {
-        window, document, fetch, URLSearchParams, Uint8Array,
+        window, document, fetch, URLSearchParams, Uint8Array, AbortController,
         console: { error() {} },
     });
     listeners.DOMContentLoaded();
-    return { window, document, listeners, element, rendered, resolveFirst: () => resolveFirst(response(1)), resolveResponse: resolveFirst, rejectFirst };
+    return { window, document, listeners, signals, element, rendered, resolveFirst: () => resolveFirst(response(1)), resolveResponse: resolveFirst, rejectFirst };
 }
 
 test('rapid navigation renders the latest requested page', async () => {
@@ -115,4 +117,16 @@ test('arrow shortcuts do not hijack interactive controls or modifier keys', asyn
     app.resolveFirst();
     await flush();
     assert.deepEqual(app.rendered, [1]);
+});
+
+test('navigation aborts the obsolete fetch', async () => {
+    const app = browser();
+    await flush();
+    const firstSignal = app.signals[0];
+    assert.equal(firstSignal.aborted, false);
+    app.window.goToPage(2);
+    assert.equal(firstSignal.aborted, true);
+    app.resolveFirst();
+    await flush();
+    assert.deepEqual(app.rendered, [2]);
 });
