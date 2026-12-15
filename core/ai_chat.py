@@ -636,10 +636,10 @@ class AIChatService:
         if not chapters:
             return None
 
-        if re.search(r"сколько\s+глав", q):
+        if re.fullmatch(r"сколько\s+глав(?:\s+(?:в\s+)?учебнике)?[?!.]?", q):
             return f"В учебнике {len(chapters)} глав."
 
-        if re.search(r"(открой|покажи).*(первую|1[ -]ю|1-ю).*(глав)", q):
+        if re.fullmatch(r"(?:открой|покажи)\s+(?:первую|1[ -]ю)\s+главу[?!.]?", q):
             first = chapters[0]
             return f"Первая глава начинается на стр. {first['page']}: {first['title']}."
 

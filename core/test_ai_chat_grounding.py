@@ -9,6 +9,15 @@ from .ai_chat import AIChatService
 
 
 class GroundedAnswerTests(unittest.TestCase):
+
+    def test_navigation_does_not_override_substantive_questions(self):
+        self.service.toc_entries = [
+            {"chapter_number": "1", "section_number": None, "level": 1, "title": "Глава 1", "page": 5}
+        ]
+        self.assertIn("1 глав", self.service._handle_navigation_query("Сколько глав в учебнике?"))
+        self.assertIsNone(self.service._handle_navigation_query("Сколько глав посвящено насосам?"))
+        self.assertIsNone(self.service._handle_navigation_query("Покажи первую главу и объясни работу насоса"))
+
     def test_fallback_returns_relevant_summary_with_source(self):
         service = AIChatService.__new__(AIChatService)
         results = [
