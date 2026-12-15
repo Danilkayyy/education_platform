@@ -6,8 +6,7 @@ Requires=docker.service
 [Service]
 Type=oneshot
 User=root
-WorkingDirectory=/home/obuhov/workspaces/education-platform-live-pdf-lock-20261214
-ExecStart=/usr/bin/docker compose --project-name digital-textbook-server --env-file /etc/digital-textbook.env --env-file /etc/digital-textbook-db.env -f /home/obuhov/workspaces/education-platform-live-pdf-lock-20261214/compose.server.yaml run --rm --no-deps web python manage.py cleanup_textbook_cache --max-bytes=5368709120
+ExecStart=/usr/local/sbin/digital-textbook-compose python manage.py cleanup_textbook_cache --max-bytes=5368709120
 UMask=0077
 ProtectSystem=strict
 ProtectHome=read-only
