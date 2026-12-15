@@ -57,3 +57,12 @@ class TextbookSearchCacheTests(SimpleTestCase):
                 self.service._search("What is adsorption?")
 
         self.assertEqual(self.service._similarity_search.call_count, 2)
+
+    def test_index_generation_is_part_of_cache_key(self):
+        with patch("core.ai_chat.rerank_results", side_effect=lambda query, rows: rows):
+            self.service._index_version = "first"
+            self.service._search("What is adsorption?")
+            self.service._index_version = "second"
+            self.service._search("What is adsorption?")
+
+        self.assertEqual(self.service._similarity_search.call_count, 2)

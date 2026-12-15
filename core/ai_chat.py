@@ -53,10 +53,11 @@ _SEARCH_CACHE_VERSION = 1
 _SEARCH_CACHE_TTL_SECONDS = 90
 
 
-def _search_cache_key(query: str, k: int) -> str:
+def _search_cache_key(query: str, k: int, index_version: str = "") -> str:
     enabled = os.environ.get("RAG_RERANKER_ENABLED", "1").strip().lower()
     profile = {
         "k": int(k),
+        "index_version": index_version,
         "dense_candidates": AI_DENSE_SEARCH_CANDIDATES,
         "lexical_candidates": AI_LEXICAL_SEARCH_CANDIDATES,
         "lexical_weight": AI_LEXICAL_RRF_WEIGHT,
@@ -94,6 +95,7 @@ class AIChatService:
 
     def _load_chroma(self) -> None:
         self._dense_documents = None
+        self._index_version = ""
         try:
             if not os.path.exists(self.chroma_dir):
                 logger.warning("Chroma directory not found: %s", self.chroma_dir)
@@ -116,6 +118,10 @@ class AIChatService:
                 if text is not None
             }
             self._dense_documents = (self.db, embedding, documents)
+            # Index rebuilds replace the directory atomically. Include its
+            # identity in cache keys so reloaded workers cannot serve old hits.
+            index_stat = os.stat(self.chroma_dir)
+            self._index_version = f"{index_stat.st_dev}:{index_stat.st_ino}:{index_stat.st_mtime_ns}"
             logger.info("Chroma loaded, vectors: %s", self.db._collection.count())
             logger.info("BM25 loaded, documents: %s", self.bm25.count)
         except Exception as exc:
@@ -271,7 +277,7 @@ class AIChatService:
         if not self.db:
             return []
 
-        cache_key = _search_cache_key(query, k)
+        cache_key = _search_cache_key(query, k, getattr(self, "_index_version", ""))
         try:
             cached = cache.get(cache_key)
             if isinstance(cached, list):
