@@ -288,23 +288,24 @@ class AIChatService:
             # A newly inserted ID may not be in the snapshot yet.
             return store.similarity_search_by_vector(query_vector, k=k)
 
-    def _search(self, query: str, k: int = 10) -> List[Dict]:
+    def _search(self, query: str, k: int = 10, *, use_cache: bool = True) -> List[Dict]:
         # Keep a search on one coherent dense/BM25 snapshot during publication.
         with self._index_lock:
             self._refresh_index()
-            return self._search_snapshot(query, k)
+            return self._search_snapshot(query, k, use_cache=use_cache)
 
-    def _search_snapshot(self, query: str, k: int = 10) -> List[Dict]:
+    def _search_snapshot(self, query: str, k: int = 10, *, use_cache: bool = True) -> List[Dict]:
         if not self.db and not self.bm25:
             return []
 
         cache_key = _search_cache_key(query, k, getattr(self, "_index_version", ""))
-        try:
-            cached = cache.get(cache_key)
-            if isinstance(cached, list):
-                return [dict(result) for result in cached]
-        except Exception as exc:
-            logger.debug("RAG search cache read failed (%s)", type(exc).__name__)
+        if use_cache:
+            try:
+                cached = cache.get(cache_key)
+                if isinstance(cached, list):
+                    return [dict(result) for result in cached]
+            except Exception as exc:
+                logger.debug("RAG search cache read failed (%s)", type(exc).__name__)
 
         ranked = {}
         first_seen = 0
@@ -380,7 +381,7 @@ class AIChatService:
                 query, ordered[:pool_size]
             )
             # A partial result must not mask recovery of the failed branch.
-            if results and not degraded:
+            if results and not degraded and use_cache:
                 try:
                     cache.set(
                         cache_key,

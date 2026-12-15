@@ -84,3 +84,10 @@ class TextbookSearchCacheTests(SimpleTestCase):
 
         self.service._similarity_search.assert_called_once_with("pool size test", k=75)
         self.assertEqual(len(rerank.call_args.args[1]), 75)
+
+    def test_benchmark_can_bypass_search_cache(self):
+        with patch("core.ai_chat.rerank_results", side_effect=lambda query, rows: rows):
+            self.service._search("насос", use_cache=False)
+            self.service._search("насос", use_cache=False)
+            self.service._search("насос")
+        self.assertEqual(self.service._similarity_search.call_count, 3)

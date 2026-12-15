@@ -46,6 +46,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
+            "--use-cache", action="store_true", help="Include the search cache in benchmark runs.",
+        )
+        parser.add_argument(
             "--output",
             help="Optional path for a JSON copy of the results.",
         )
@@ -73,13 +76,13 @@ class Command(BaseCommand):
         try:
             os.environ["RAG_RERANKER_ENABLED"] = "0"
             for item in questions:
-                baseline = service._search(item["query"], k=10)
+                baseline = service._search(item["query"], k=10, use_cache=options["use_cache"])
                 baseline_page.append(_rank(baseline, "page", item["gold_page"]))
                 baseline_section.append(_rank(baseline, "section", item["section"]))
 
                 os.environ["RAG_RERANKER_ENABLED"] = "1"
                 started = time.perf_counter()
-                reranked = service._search(item["query"], k=10)
+                reranked = service._search(item["query"], k=10, use_cache=options["use_cache"])
                 latency_ms.append((time.perf_counter() - started) * 1000)
                 reranker_used += int(any("_rerank_rank" in row for row in reranked))
                 reranked_page.append(_rank(reranked, "page", item["gold_page"]))
@@ -103,6 +106,7 @@ class Command(BaseCommand):
             "benchmark_version": benchmark.get("version"),
             "gold_definition": benchmark.get("gold_definition"),
             "queries": len(questions),
+            "search_cache_enabled": options["use_cache"],
             "holdout_indices": holdout,
             "index_vectors": service.db._collection.count(),
             "reranker_model": os.environ.get(
