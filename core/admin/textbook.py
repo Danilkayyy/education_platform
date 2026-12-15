@@ -116,7 +116,10 @@ class TextbookAdmin(admin.ModelAdmin):
         return bool(textbook.file and textbook.page_count and textbook.page_count > 0
                     and textbook.file.storage.exists(textbook.file.name))
 
-    @require_http_methods(['GET', 'POST'])
+    def _warn_index_rebuild(self, request):
+        self.message_user(request, 'После смены PDF проверьте и при необходимости перестройте индекс AI.',
+                          level=messages.WARNING)
+
     def activate_textbook(self, request, pk):
         textbook = get_object_or_404(Textbook, pk=pk)
         if not self.has_change_permission(request, textbook):
@@ -130,6 +133,7 @@ class TextbookAdmin(admin.ModelAdmin):
                 textbook.is_active = True
                 textbook.save(update_fields=['is_active'])
             self.message_user(request, f"Учебник «{textbook.title}» активирован.", level=messages.SUCCESS)
+            self._warn_index_rebuild(request)
             return redirect('admin:core_textbook_changelist')
 
         return TemplateResponse(request, 'admin/core/textbook/confirm_activation.html', {
@@ -175,6 +179,7 @@ class TextbookAdmin(admin.ModelAdmin):
             textbook.is_active = True
             textbook.save(update_fields=['is_active'])
         self.message_user(request, f"✅ Учебник '{textbook.title}' активирован")
+        self._warn_index_rebuild(request)
 
     activate_selected.short_description = "Активировать выбранный учебник"
     activate_selected.allowed_permissions = ('change',)

@@ -3,6 +3,7 @@
 
 {% block content %}
   <p>Активировать учебник «{{ textbook.title }}»? Он станет основным для защищённого просмотра.</p>
+  <p>После смены PDF проверьте индекс AI и при необходимости перестройте его.</p>
   <form method="post">
     {% csrf_token %}
     <div class="submit-row">
