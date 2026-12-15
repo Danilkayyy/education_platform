@@ -204,18 +204,7 @@
     setMonitoringError(Boolean(data.monitoring_error));
   };
 
-  const requestJson = async (url, options = {}) => {
-    const response = await fetch(url, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      ...options,
-    });
-    const type = response.headers.get('content-type') || '';
-    if (!type.includes('application/json')) throw new Error('Ответ сервера недоступен.');
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'Запрос завершился ошибкой.');
-    return payload;
-  };
+  const { requestJson } = window.MonitoringRequests;
 
   const post = async (url) => {
     const csrf = await requestJson(page.dataset.csrfTokenUrl);

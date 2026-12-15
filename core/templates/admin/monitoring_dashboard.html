@@ -154,5 +154,6 @@
 </div>
 {{ chart_data|json_script:"monitoring-chart-data" }}
 {{ load_test|json_script:"monitoring-load-test-data" }}
-<script src="{% static 'core/js/admin_monitoring.js' %}?v=6" defer></script>
+<script src="{% static 'core/js/monitoring-requests.js' %}?v=1" defer></script>
+<script src="{% static 'core/js/admin_monitoring.js' %}?v=7" defer></script>
 {% endblock %}
