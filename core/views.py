@@ -21,6 +21,8 @@ from .pdf_security import (
     extract_page_pdf,
     get_cached_page_path,
     get_pdf_page_count,
+    get_textbook_pdf_path,
+    pdf_cache_version,
 )
 import json
 import hashlib
@@ -446,6 +448,10 @@ def digital_textbook(request):
         initial_page = 1
 
     total_pages = get_pdf_page_count()
+    try:
+        textbook_version = pdf_cache_version(get_textbook_pdf_path())
+    except OSError:
+        textbook_version = ''
     if total_pages > 0:
         initial_page = min(initial_page, total_pages)
     initial_question = (request.GET.get('question') or '').strip()[:2000]
@@ -454,6 +460,7 @@ def digital_textbook(request):
         'now': timezone.now(),
         'initial_page': initial_page,
         'total_pages': total_pages,
+        'textbook_version': textbook_version,
         'initial_question': initial_question,
     })
 
@@ -637,14 +644,22 @@ def serve_protected_pdf_page(request):
     except (TypeError, ValueError):
         return HttpResponseForbidden('Invalid page number')
 
+    requested_version = request.GET.get('version', '')
     try:
+        if requested_version and requested_version != pdf_cache_version(get_textbook_pdf_path()):
+            return _pdf_security_headers(HttpResponse(status=409))
         if settings.DEBUG:
-            response = HttpResponse(extract_page_pdf(page_number), content_type='application/pdf')
+            content = extract_page_pdf(page_number)
+            if requested_version and requested_version != pdf_cache_version(get_textbook_pdf_path()):
+                return _pdf_security_headers(HttpResponse(status=409))
+            response = HttpResponse(content, content_type='application/pdf')
             response['X-PDF-Page'] = str(page_number)
             response['Content-Disposition'] = 'inline'
             return _pdf_security_headers(response)
 
         page_path, cache_version = get_cached_page_path(page_number)
+        if requested_version and requested_version != cache_version:
+            return _pdf_security_headers(HttpResponse(status=409))
     except PageCacheBusyError:
         response = HttpResponse(
             'Страница учебника формируется. Повторите запрос.',

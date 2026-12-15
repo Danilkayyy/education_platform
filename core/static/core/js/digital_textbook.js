@@ -48,6 +48,7 @@
 
     async function fetchPdfPage(pageNum, revision) {
         const params = new URLSearchParams({ page: String(pageNum) });
+        if (window.TEXTBOOK_VERSION) params.set('version', window.TEXTBOOK_VERSION);
         for (let attempt = 0; attempt < 3; attempt += 1) {
             if (revision !== renderRevision) throw new DOMException('Aborted', 'AbortError');
             const response = await fetch(`${pdfPageUrl}?${params}`, {
@@ -55,6 +56,10 @@
                 cache: 'no-store',
             });
             if (response.redirected || response.status === 401) throw new Error('session_expired');
+            if (response.status === 409) {
+                pageCache.clear();
+                throw new Error('textbook_changed');
+            }
             if (response.status === 503 && attempt < 2) {
                 const delay = Math.min(3000, Math.max(500, Number(response.headers.get('Retry-After')) * 1000 || 1000));
                 await sleep(delay);
@@ -204,7 +209,9 @@
                     } catch (error) {
                         if (target.revision !== renderRevision || isBenignRenderError(error)) continue;
                         console.error('Ошибка загрузки страницы:', error);
-                        showPdfError(error.message === 'session_expired'
+                        showPdfError(error.message === 'textbook_changed'
+                            ? 'Учебник обновлён. Обновите страницу для просмотра новой версии.'
+                            : error.message === 'session_expired'
                             ? 'Сеанс завершён. Войдите в систему заново.'
                             : 'Не удалось загрузить страницу. Попробуйте ещё раз или обновите страницу.');
                     }

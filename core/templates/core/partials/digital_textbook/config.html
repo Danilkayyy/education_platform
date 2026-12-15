@@ -4,5 +4,6 @@
         window.PDFJS_WORKER_URL = '{% static 'core/vendor/pdfjs/2.16.105/pdf.worker.min.js' %}';
         window.INITIAL_PAGE = {{ initial_page }};
         window.TOTAL_PAGES = {{ total_pages|default:0 }};
+        window.TEXTBOOK_VERSION = '{{ textbook_version|escapejs }}';
     </script>
     <div hidden aria-hidden="true">{% csrf_token %}</div>
