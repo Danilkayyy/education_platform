@@ -17,6 +17,7 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
 
+from .rag_index import resolve_index
 from .rag_retrieval import BM25Index, document_key
 from .rag_reranker import candidate_limit, rerank_results
 from .textbook_embeddings import _clean_text, _get_embeddings
@@ -90,26 +91,26 @@ class AIChatService:
         self._status_cache = None
         self._status_cache_expires_at = 0.0
         self._status_cache_lock = threading.Lock()
+        self._index_lock = threading.RLock()
+        self._index_version = ""
         self._load_chroma()
         self._load_toc()
 
-    def _load_chroma(self) -> None:
-        self._dense_documents = None
-        self._index_version = ""
+    def _load_chroma(self) -> bool:
         try:
-            if not os.path.exists(self.chroma_dir):
-                logger.warning("Chroma directory not found: %s", self.chroma_dir)
-                return
-
+            path, version = resolve_index(self.chroma_dir)
+            if not path.is_dir():
+                logger.warning("Chroma directory not found: %s", path)
+                return False
             embedding = _get_embeddings()
-            self.db = Chroma(
-                persist_directory=self.chroma_dir,
+            db = Chroma(
+                persist_directory=str(path),
                 embedding_function=embedding,
                 collection_name="textbook",
             )
-            self.retriever = self.db.as_retriever(search_kwargs={"k": 10})
-            payload = self.db._collection.get(include=["documents", "metadatas"])
-            self.bm25 = BM25Index.from_payload(payload)
+            retriever = db.as_retriever(search_kwargs={"k": 10})
+            payload = db._collection.get(include=["documents", "metadatas"])
+            bm25 = BM25Index.from_payload(payload)
             documents = {
                 doc_id: Document(id=doc_id, page_content=text, metadata=metadata or {})
                 for doc_id, text, metadata in zip(
@@ -117,15 +118,26 @@ class AIChatService:
                 )
                 if text is not None
             }
-            self._dense_documents = (self.db, embedding, documents)
-            # Index rebuilds replace the directory atomically. Include its
-            # identity in cache keys so reloaded workers cannot serve old hits.
-            index_stat = os.stat(self.chroma_dir)
-            self._index_version = f"{index_stat.st_dev}:{index_stat.st_ino}:{index_stat.st_mtime_ns}"
-            logger.info("Chroma loaded, vectors: %s", self.db._collection.count())
-            logger.info("BM25 loaded, documents: %s", self.bm25.count)
-        except Exception as exc:
-            logger.error("Error loading Chroma: %s", exc)
+            if not documents:
+                raise RuntimeError("The textbook index is empty")
+            # Replace the snapshot only after the new generation is fully loaded.
+            self.db, self.retriever, self.bm25 = db, retriever, bm25
+            self._dense_documents = (db, embedding, documents)
+            self._index_version = version
+            logger.info("Chroma generation %s loaded, documents: %s", version, len(documents))
+            return True
+        except Exception:
+            logger.exception("Error loading Chroma")
+            return False
+
+    def _refresh_index(self) -> None:
+        try:
+            _, version = resolve_index(self.chroma_dir)
+        except (OSError, ValueError):
+            logger.exception("Cannot resolve published RAG index")
+            return
+        if version != self._index_version:
+            self._load_chroma()
 
     def _load_toc(self) -> None:
         self.toc_entries = []
@@ -159,14 +171,12 @@ class AIChatService:
             )
 
     def reload_chroma(self) -> None:
-        self.db = None
-        self.retriever = None
-        self.bm25 = None
-        self._load_chroma()
-        self._load_toc()
-        with self._status_cache_lock:
-            self._status_cache = None
-            self._status_cache_expires_at = 0.0
+        with self._index_lock:
+            self._load_chroma()
+            self._load_toc()
+            with self._status_cache_lock:
+                self._status_cache = None
+                self._status_cache_expires_at = 0.0
 
     def _normalize_toc_title(self, title: str) -> str:
         title = title.replace("\t", " ").replace("\r", " ").replace("\n", " ")
@@ -278,6 +288,12 @@ class AIChatService:
             return store.similarity_search_by_vector(query_vector, k=k)
 
     def _search(self, query: str, k: int = 10) -> List[Dict]:
+        # Keep a search on one coherent dense/BM25 snapshot during publication.
+        with self._index_lock:
+            self._refresh_index()
+            return self._search_snapshot(query, k)
+
+    def _search_snapshot(self, query: str, k: int = 10) -> List[Dict]:
         if not self.db:
             return []
 

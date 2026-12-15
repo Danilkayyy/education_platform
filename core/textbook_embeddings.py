@@ -14,6 +14,8 @@ from langchain_core.embeddings import Embeddings
 from langchain_huggingface import HuggingFaceEmbeddings
 from pypdf import PdfReader
 
+from .rag_index import publish_index
+
 
 DEFAULT_EMBEDDING_MODEL = "intfloat/multilingual-e5-base"
 PASSAGE_PREFIX = "passage: "
@@ -470,21 +472,16 @@ def rebuild_chroma(
     model_name: str = DEFAULT_EMBEDDING_MODEL,
     collection_name: str = "textbook",
 ) -> int:
-    persist_directory = Path(persist_directory)
-    persist_directory.parent.mkdir(parents=True, exist_ok=True)
-    staging_directory = persist_directory.with_name(
-        f".{persist_directory.name}.staging-{uuid.uuid4().hex}"
-    )
-    previous_directory = persist_directory.with_name(
-        f"{persist_directory.name}.previous-{uuid.uuid4().hex[:8]}"
-    )
-
+    root = Path(persist_directory)
+    generation = uuid.uuid4().hex
+    directory = root / "generations" / generation
+    directory.mkdir(parents=True, exist_ok=False)
+    published = False
     try:
-        staging_directory.mkdir(parents=True, exist_ok=False)
         db = Chroma.from_documents(
             documents=documents,
             embedding=_get_embeddings(model_name),
-            persist_directory=str(staging_directory),
+            persist_directory=str(directory),
             collection_name=collection_name,
         )
         vector_count = db._collection.count()
@@ -492,7 +489,7 @@ def rebuild_chroma(
             raise RuntimeError(
                 f"The staging index contains {vector_count} vectors for {len(documents)} chunks"
             )
-        (staging_directory / "rag_manifest.json").write_text(
+        (directory / "rag_manifest.json").write_text(
             json.dumps(
                 {
                     "embedding_model": model_name,
@@ -507,19 +504,12 @@ def rebuild_chroma(
             encoding="utf-8",
         )
         del db
-
-        if persist_directory.exists():
-            persist_directory.replace(previous_directory)
-        try:
-            staging_directory.replace(persist_directory)
-        except Exception:
-            if previous_directory.exists() and not persist_directory.exists():
-                previous_directory.replace(persist_directory)
-            raise
+        publish_index(root, generation)
+        published = True
         return vector_count
     finally:
-        if staging_directory.exists():
-            shutil.rmtree(staging_directory, ignore_errors=True)
+        if not published:
+            shutil.rmtree(directory, ignore_errors=True)
 
 
 def save_toc_metadata(toc_metadata: Dict[str, Any], output_path: Path) -> None:

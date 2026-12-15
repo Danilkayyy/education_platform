@@ -1,4 +1,5 @@
 import os
+import threading
 from unittest.mock import Mock, patch
 
 from django.core.cache import cache
@@ -16,6 +17,8 @@ class TextbookSearchCacheTests(SimpleTestCase):
         cache.clear()
         self.service = AIChatService.__new__(AIChatService)
         self.service.db = object()
+        self.service._index_lock = threading.RLock()
+        self.service._refresh_index = Mock()
         self.service.bm25 = None
         self.service._dense_documents = None
         self.service._query_variants = Mock(side_effect=lambda query: [query])
