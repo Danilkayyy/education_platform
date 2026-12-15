@@ -7,11 +7,11 @@
                 <p>Задайте вопрос по учебнику</p>
                 <div class="chat-status">
                     <span class="status-indicator" id="aiStatus"></span>
-                    <span id="aiStatusText">Проверка соединения...</span>
+                    <span id="aiStatusText" role="status">Проверка соединения...</span>
                 </div>
             </div>
 
-            <div class="chat-messages" id="chatMessages">
+            <div class="chat-messages" id="chatMessages" role="log" aria-label="История диалога" aria-live="polite">
                 <div class="message ai">
                     <div class="message-avatar">AI</div>
                     <div class="message-content">
@@ -23,9 +23,9 @@
 
             <div class="chat-input">
                 <div class="input-group">
-                    <input type="text" id="questionInput" value="{{ initial_question }}" maxlength="2000" placeholder="Напишите вопрос...">
+                    <input type="text" id="questionInput" aria-label="Вопрос по учебнику" value="{{ initial_question }}" maxlength="2000" placeholder="Напишите вопрос...">
                     <button type="button" id="sendButton" aria-label="Отправить вопрос">
-                        <span>➤</span>
+                        <span aria-hidden="true">➤</span>
                     </button>
                 </div>
             </div>
