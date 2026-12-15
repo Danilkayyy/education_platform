@@ -300,9 +300,13 @@ def start_monitoring_load_test(request):
     except Exception:
         return JsonResponse({'error': 'Не удалось подключиться к хранилищу мониторинга.'}, status=503)
     if not claimed:
+        try:
+            state = get_load_test_state()
+        except RedisError:
+            return JsonResponse({'error': 'Хранилище мониторинга недоступно.'}, status=503)
         return JsonResponse({
             'error': 'Нагрузочный тест уже запущен.',
-            'load_test': get_load_test_state(),
+            'load_test': state,
         }, status=409)
 
     run_input = {
@@ -321,9 +325,13 @@ def start_monitoring_load_test(request):
         'started_at': datetime.now(timezone.utc).isoformat(),
         'updated_at': datetime.now(timezone.utc).isoformat(),
     }
-    cache.set(load_input_key(run_id), run_input, timeout=180)
-    cache.set(load_state_key(run_id), initial_state, timeout=600)
-    cache.set(LAST_RUN_KEY, run_id, timeout=600)
+    try:
+        cache.set(load_input_key(run_id), run_input, timeout=180)
+        cache.set(load_state_key(run_id), initial_state, timeout=600)
+        cache.set(LAST_RUN_KEY, run_id, timeout=600)
+    except RedisError:
+        release_active_run(run_id)
+        return JsonResponse({'error': 'Не удалось сохранить параметры теста.'}, status=503)
     add_journal_event(
         'info', 'Нагрузочный тест',
         'Запуск принят: до 1000 виртуальных читателей на 60 секунд.', run_id,
