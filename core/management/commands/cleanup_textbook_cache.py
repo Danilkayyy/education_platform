@@ -70,10 +70,11 @@ class Command(BaseCommand):
         active_dir = cache_root / active_version
         if active_dir.is_symlink():
             raise CommandError("Refusing to clean a symlinked active cache directory")
-        active_dir.mkdir(parents=True, exist_ok=True, mode=0o750)
+        if not options["dry_run"]:
+            active_dir.mkdir(parents=True, exist_ok=True, mode=0o750)
         pages = []
         total_bytes = 0
-        for page_file in active_dir.iterdir():
+        for page_file in active_dir.iterdir() if active_dir.exists() else ():
             if page_file.is_symlink() or not page_file.is_file() or not PAGE_RE.fullmatch(page_file.name):
                 continue
             try:
