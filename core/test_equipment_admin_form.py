@@ -36,3 +36,18 @@ class EquipmentAdminFormTests(TestCase):
         updated = form.save()
 
         self.assertEqual(updated.industries, "oil_gas,chemical")
+
+    def test_bookmark_name_requires_a_positive_page(self):
+        for page in ('', '0', '-1'):
+            with self.subTest(page=page):
+                form = EquipmentAdminForm(data={'name': 'Насос', 'bookmark_name': 'pump', 'bookmark_page': page})
+                self.assertFalse(form.is_valid())
+                self.assertIn('bookmark_page', form.errors)
+
+    def test_duplicate_bookmark_is_rejected_but_own_name_is_allowed(self):
+        equipment = Equipment.objects.create(name='Насос', bookmark_name='pump', bookmark_page=1)
+        duplicate = EquipmentAdminForm(data={'name': 'Другой', 'bookmark_name': 'pump', 'bookmark_page': 2})
+        self.assertFalse(duplicate.is_valid())
+        self.assertIn('bookmark_name', duplicate.errors)
+        own = EquipmentAdminForm(data={'name': 'Насос', 'bookmark_name': 'pump', 'bookmark_page': 2}, instance=equipment)
+        self.assertTrue(own.is_valid(), own.errors)

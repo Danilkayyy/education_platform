@@ -292,6 +292,20 @@ class EquipmentAdminForm(forms.ModelForm):
             value = cleaned.get(field)
             if value and not safe_resource_url(value):
                 self.add_error(field, 'Укажите HTTP(S)-ссылку или путь от корня сайта.')
+
+        if {'bookmark_name', 'bookmark_page'} & set(self.changed_data):
+            name = cleaned.get('bookmark_name')
+            page = cleaned.get('bookmark_page')
+            if page is not None and page < 1:
+                self.add_error('bookmark_page', 'Номер страницы должен быть положительным.')
+            if name:
+                if page is None:
+                    self.add_error('bookmark_page', 'Укажите страницу для именованной закладки.')
+                existing = Equipment.objects.filter(bookmark_name=name)
+                if self.instance.pk:
+                    existing = existing.exclude(pk=self.instance.pk)
+                if existing.exists():
+                    self.add_error('bookmark_name', 'Такое имя закладки уже используется.')
         return cleaned
 
     def save(self, commit=True):
