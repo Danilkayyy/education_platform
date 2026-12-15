@@ -42,6 +42,16 @@ class NewsAdminForm(forms.ModelForm):
         model = News
         fields = '__all__'
 
+    def clean_external_link(self):
+        from ..resource_urls import safe_resource_url
+
+        url = self.cleaned_data.get('external_link')
+        if url and not safe_resource_url(url):
+            raise ValidationError('Укажите ссылку HTTP или HTTPS.')
+        if url and not url.lower().startswith(('http://', 'https://')):
+            raise ValidationError('Укажите ссылку HTTP или HTTPS.')
+        return url
+
     def clean_attachment(self):
         uploaded_file = self.cleaned_data.get('attachment')
         if not uploaded_file or 'attachment' not in self.changed_data:

@@ -17,12 +17,12 @@
                 {{ news.content|linebreaks }}
             </div>
 
-            {% if news.external_link %}
-            <p><a href="{{ news.external_link }}" target="_blank" style="color: #2749A1;">Перейти по внешней ссылке →</a></p>
+            {% if news.safe_external_url %}
+            <p><a href="{{ news.safe_external_url }}" target="_blank" rel="noopener noreferrer" style="color: #2749A1;">Перейти по внешней ссылке →</a></p>
             {% endif %}
 
             {% if news.attachment %}
-            <p><a href="{{ news.attachment.url }}" target="_blank" style="color: #2749A1;">Скачать прикрепленный файл →</a></p>
+            <p><a href="{{ news.attachment.url }}" target="_blank" rel="noopener noreferrer" style="color: #2749A1;">Скачать прикрепленный файл →</a></p>
             {% endif %}
 
             <a href="{% url 'news_list' %}" class="back-link">← Назад к новостям</a>

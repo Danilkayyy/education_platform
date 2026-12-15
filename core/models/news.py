@@ -19,5 +19,11 @@ class News(models.Model):
         ordering = ['-created_at']
         indexes = [models.Index(fields=['is_published', '-created_at'], name='news_pub_created_idx')]
 
+    @property
+    def safe_external_url(self):
+        from ..resource_urls import safe_resource_url
+        url = safe_resource_url(self.external_link)
+        return url if url.lower().startswith(('https://', 'http://')) else ''
+
     def __str__(self):
         return self.title
