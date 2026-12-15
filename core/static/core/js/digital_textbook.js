@@ -140,31 +140,36 @@
         }
 
         const pdfData = await loadPageData(pageNum);
-        const pdf = await getPdfJs().getDocument({ data: pdfData.slice() }).promise;
-        const page = await pdf.getPage(1);
+        const loadingTask = getPdfJs().getDocument({ data: pdfData.slice() });
+        try {
+            const pdf = await loadingTask.promise;
+            const page = await pdf.getPage(1);
+            const containerWidth = Math.max(pdfViewer.clientWidth - 40, 100);
+            const baseViewport = page.getViewport({ scale: 1.0 });
+            const cssScale = containerWidth / baseViewport.width * zoom;
+            const cssViewport = page.getViewport({ scale: cssScale });
+            const quality = window.PdfRenderSizing.renderScale(
+                cssViewport.width, cssViewport.height, window.devicePixelRatio
+            );
+            const viewport = page.getViewport({ scale: cssScale * quality });
 
-        const containerWidth = Math.max(pdfViewer.clientWidth - 40, 100);
-        const baseViewport = page.getViewport({ scale: 1.0 });
-        const baseScale = containerWidth / baseViewport.width;
-        const qualityFactor = 3.0;
-        const finalScale = baseScale * zoom * qualityFactor;
-        const viewport = page.getViewport({ scale: finalScale });
+            canvas.width = Math.max(1, Math.floor(viewport.width));
+            canvas.height = Math.max(1, Math.floor(viewport.height));
+            canvas.style.width = `${cssViewport.width}px`;
+            canvas.style.height = `${cssViewport.height}px`;
 
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        canvas.style.width = `${viewport.width / qualityFactor}px`;
-        canvas.style.height = `${viewport.height / qualityFactor}px`;
-
-        const renderTask = page.render({
-            canvasContext: ctx,
-            viewport: viewport,
-            renderInteractiveForms: false,
-        });
-
-        await renderTask.promise;
-
-        pdfViewer.scrollLeft = Math.max(0, (canvas.width / qualityFactor - containerWidth) / 2);
-        pdfViewer.scrollTop = 0;
+            const renderTask = page.render({
+                canvasContext: ctx,
+                viewport: viewport,
+                renderInteractiveForms: false,
+            });
+            await renderTask.promise;
+            pdfViewer.scrollLeft = Math.max(0, (cssViewport.width - containerWidth) / 2);
+            pdfViewer.scrollTop = 0;
+        } finally {
+            // Release PDF.js workers and decoded page resources on navigation or failure.
+            await loadingTask.destroy().catch(() => {});
+        }
 
         currentPage = pageNum;
         updatePageInfo();
