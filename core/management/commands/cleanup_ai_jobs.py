@@ -55,14 +55,14 @@ class Command(BaseCommand):
         expiry_cutoff = now - timedelta(days=retention_days)
         terminal_statuses = (AIJob.Status.SUCCEEDED, AIJob.Status.FAILED)
         expired_ids = list(
-            AIJob.objects.filter(created_at__lt=expiry_cutoff, status__in=terminal_statuses)
-            .order_by('created_at').values_list('pk', flat=True)[:batch_size]
+            AIJob.objects.filter(updated_at__lt=expiry_cutoff, status__in=terminal_statuses)
+            .order_by('updated_at').values_list('pk', flat=True)[:batch_size]
         )
         deleted_count = 0
         for job_id in expired_ids:
             # Recheck the state at deletion time so active work is never removed.
             deleted, _ = AIJob.objects.filter(
-                pk=job_id, created_at__lt=expiry_cutoff, status__in=terminal_statuses,
+                pk=job_id, updated_at__lt=expiry_cutoff, status__in=terminal_statuses,
             ).delete()
             if deleted:
                 release_ai_slot(str(job_id))

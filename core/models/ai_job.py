@@ -38,6 +38,11 @@ class AIJob(models.Model):
                 name='core_aijob_queued_created',
                 condition=Q(status='queued'),
             ),
+            models.Index(
+                fields=['updated_at'],
+                name='core_aijob_terminal_updated',
+                condition=Q(status__in=['succeeded', 'failed']),
+            ),
         ]
         constraints = [
             models.UniqueConstraint(
