@@ -120,10 +120,15 @@ class TextbookAdmin(admin.ModelAdmin):
         self.message_user(request, 'После смены PDF проверьте и при необходимости перестройте индекс AI.',
                           level=messages.WARNING)
 
+    @require_http_methods(['GET', 'POST'])
     def activate_textbook(self, request, pk):
         textbook = get_object_or_404(Textbook, pk=pk)
         if not self.has_change_permission(request, textbook):
             raise PermissionDenied
+
+        if textbook.is_active:
+            self.message_user(request, 'Учебник уже активен.', level=messages.INFO)
+            return redirect('admin:core_textbook_changelist')
 
         if request.method == 'POST':
             if not self._can_activate(textbook):
@@ -170,6 +175,9 @@ class TextbookAdmin(admin.ModelAdmin):
             return
 
         textbook = selected[0]
+        if textbook.is_active:
+            self.message_user(request, 'Учебник уже активен.', level=messages.INFO)
+            return
         if not self._can_activate(textbook):
             self.message_user(request, 'Файл учебника недоступен или не содержит страниц.', level=messages.ERROR)
             return
