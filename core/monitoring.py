@@ -282,17 +282,36 @@ def _load_live_metrics():
 def _live_metrics():
     try:
         cached = cache.get(LIVE_METRICS_CACHE_KEY)
+        if cached is not None:
+            return cached
+        lock_factory = getattr(cache, 'lock', None)
+        lock = lock_factory('monitoring:live-metrics:lock', timeout=20) if lock_factory else None
+        acquired = lock.acquire(blocking=False) if lock else True
     except Exception:
-        cached = None
-    if cached is not None:
-        return cached
+        # Monitoring remains available if the cache service is down.
+        lock, acquired = None, True
 
-    metrics = _load_live_metrics()
+    if not acquired:
+        try:
+            stale = cache.get(LIVE_METRICS_CACHE_KEY + ':stale')
+        except Exception:
+            stale = None
+        return dict(stale, metrics_stale=True) if isinstance(stale, dict) else {'monitoring_error': True}
+
     try:
-        cache.set(LIVE_METRICS_CACHE_KEY, metrics, timeout=1)
-    except Exception:
-        pass
-    return metrics
+        metrics = _load_live_metrics()
+        try:
+            cache.set(LIVE_METRICS_CACHE_KEY + ':stale', metrics, timeout=30)
+            cache.set(LIVE_METRICS_CACHE_KEY, metrics, timeout=1)
+        except Exception:
+            pass
+        return metrics
+    finally:
+        if lock:
+            try:
+                lock.release()
+            except Exception:
+                pass
 
 
 def _require_superuser(request):
