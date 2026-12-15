@@ -25,6 +25,7 @@ from django.middleware.csrf import get_token
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.cache import never_cache
 
 from .models import AIJob
 from .monitoring_load import (
@@ -279,6 +280,7 @@ def _require_superuser(request):
         raise PermissionDenied
 
 
+@never_cache
 @require_GET
 def monitoring_metrics(request):
     _require_superuser(request)
@@ -399,6 +401,8 @@ def stop_monitoring_load_test(request):
     return JsonResponse({'load_test': state})
 
 
+@never_cache
+@require_GET
 def monitoring_csrf_token(request):
     _require_superuser(request)
     response = JsonResponse({'csrfToken': get_token(request)})
@@ -406,6 +410,7 @@ def monitoring_csrf_token(request):
     return response
 
 
+@never_cache
 @require_GET
 def monitoring_journal(request):
     _require_superuser(request)
@@ -436,6 +441,8 @@ def monitoring_journal(request):
     return response
 
 
+@never_cache
+@require_GET
 def monitoring_dashboard(request):
     _require_superuser(request)
     get_token(request)
