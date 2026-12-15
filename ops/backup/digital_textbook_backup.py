@@ -2,7 +2,11 @@
 """Create a local, root-only PostgreSQL and media backup."""
 
 import datetime as dt
+import fcntl
 import grp
+import hashlib
+import hmac
+import re
 import json
 import os
 import shutil
@@ -11,6 +15,7 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+from contextlib import contextmanager
 
 
 BACKUP_ROOT = Path(os.environ.get(
@@ -23,6 +28,7 @@ MEDIA_ROOT = Path(os.environ.get(
     "DIGITAL_TEXTBOOK_MEDIA_ROOT", "/home/obuhov/backend/media"
 ))
 RETENTION_COUNT = 14
+BACKUP_NAME = re.compile(r"backup-\d{8}T\d{6}Z")
 MIN_FREE_BYTES = 2 * 1024**3
 
 
@@ -80,11 +86,39 @@ def _run(command, *, env=None):
         raise RuntimeError(f"backup subprocess failed with exit code {result.returncode}")
 
 
+def _sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def verify_backup(directory):
+    """Check both archived artifacts against the published manifest."""
+    directory = Path(directory)
+    manifest_path = directory / "manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise RuntimeError("backup manifest is missing or unsafe")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("sha256"), dict):
+        raise RuntimeError("backup manifest has no checksums")
+    checksums = manifest["sha256"]
+    for name in ("database.dump", "media.tar.gz"):
+        artifact = directory / name
+        expected = checksums.get(name, "")
+        if artifact.is_symlink() or not artifact.is_file() or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            raise RuntimeError("backup artifact or checksum is missing")
+        if not hmac.compare_digest(_sha256(artifact), expected):
+            raise RuntimeError("backup checksum mismatch")
+    return True
+
+
 def _prune_old_backups():
     backups = sorted(
         (
             path for path in BACKUP_ROOT.iterdir()
-            if path.is_dir() and not path.is_symlink() and path.name.startswith("backup-")
+            if path.is_dir() and not path.is_symlink() and BACKUP_NAME.fullmatch(path.name)
         ),
         key=lambda path: path.name,
         reverse=True,
@@ -136,6 +170,10 @@ def create_backup():
             "database": os.environ["POSTGRES_DB"],
             "database_dump_bytes": db_dump.stat().st_size,
             "media_archive_bytes": media_archive.stat().st_size,
+            "sha256": {
+                "database.dump": _sha256(db_dump),
+                "media.tar.gz": _sha256(media_archive),
+            },
             "media_source_bytes": sum(
                 item.stat(follow_symlinks=False).st_size
                 for item in MEDIA_ROOT.rglob("*")
@@ -159,7 +197,37 @@ def create_backup():
             shutil.rmtree(staging_dir)
 
 
+class BackupAlreadyRunning(RuntimeError):
+    pass
+
+
+@contextmanager
+def _backup_lock():
+    BACKUP_ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor = os.open(BACKUP_ROOT / ".backup.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise BackupAlreadyRunning() from exc
+        yield
+    finally:
+        os.close(descriptor)
+
+
 def main():
+    try:
+        with _backup_lock():
+            return _run_backup()
+    except BackupAlreadyRunning:
+        print("A digital textbook backup is already running.", file=sys.stderr)
+        return 1
+    except OSError:
+        print("Could not acquire the backup lock.", file=sys.stderr)
+        return 1
+
+
+def _run_backup():
     last_success = _read_previous_success()
     try:
         _write_status("running", last_success)
@@ -174,4 +242,15 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--verify":
+        try:
+            verify_backup(Path(sys.argv[2]))
+        except (OSError, ValueError, RuntimeError, TypeError):
+            print("Backup verification failed.", file=sys.stderr)
+            raise SystemExit(1)
+        print("Backup checksums verified.")
+        raise SystemExit(0)
+    if len(sys.argv) != 1:
+        print("Usage: digital_textbook_backup.py [--verify DIRECTORY]", file=sys.stderr)
+        raise SystemExit(2)
     raise SystemExit(main())
