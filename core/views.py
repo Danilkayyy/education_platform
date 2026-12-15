@@ -30,6 +30,8 @@ import re
 import os
 import asyncio
 import uuid
+from functools import wraps
+from django.views.decorators.cache import never_cache
 from urllib.parse import quote
 
 from .ai_queue import release_ai_slot, reserve_ai_slot
@@ -37,6 +39,16 @@ from .rag_navigation import requested_page_number
 from .tasks import run_ai_job
 
 logger = logging.getLogger(__name__)
+
+
+def api_login_required(view):
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({'error': 'Войдите в систему заново.'}, status=401)
+        return view(request, *args, **kwargs)
+
+    return never_cache(wrapped)
 
 
 def _admit_ai_job(user_id, question, request_key, fingerprint):
@@ -417,7 +429,7 @@ def digital_textbook(request):
 
 
 # ========== AI ЧАТ API ==========
-@login_required
+@api_login_required
 @require_POST
 def ai_ask(request):
     """Authenticated, CSRF-protected API endpoint for the AI assistant."""
@@ -525,7 +537,7 @@ def ai_ask(request):
     return JsonResponse({'job_id': str(job.pk), 'status': job.status}, status=202)
 
 
-@login_required
+@api_login_required
 @require_GET
 def ai_status(request):
     """Cached worker health; the embedding model lives only in the AI worker."""
@@ -560,10 +572,12 @@ def ai_status(request):
     })
 
 
-@login_required
+@api_login_required
 @require_GET
 def ai_job_status(request, job_id):
-    job = get_object_or_404(AIJob, pk=job_id, user=request.user)
+    job = AIJob.objects.filter(pk=job_id, user=request.user).first()
+    if job is None:
+        return JsonResponse({'error': 'Запрос не найден.'}, status=404)
     response = {'status': job.status}
     if job.status in {AIJob.Status.SUCCEEDED, AIJob.Status.FAILED}:
         response['answer'] = job.answer

@@ -339,6 +339,7 @@
                 continue;
             }
 
+            if (response.status === 401) throw new Error('Войдите в систему заново.');
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Не удалось проверить статус запроса');
             if (data.status === 'succeeded' || data.status === 'failed') {
@@ -383,6 +384,9 @@
                     }
                     await sleep(500);
                 }
+            }
+            if (response.status === 401 || response.status === 403) {
+                throw new Error('Сеанс завершён. Войдите в систему заново.');
             }
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Не удалось отправить вопрос');
