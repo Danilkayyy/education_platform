@@ -70,13 +70,23 @@ INSTANT_QUERIES = {
 }
 
 
-def _prometheus_request(endpoint, params):
-    url = f'{PROMETHEUS_URL}{endpoint}?{urlencode(params)}'
+def _prometheus_data(url):
     with urlopen(url, timeout=PROMETHEUS_TIMEOUT_SECONDS) as response:
         payload = json.load(response)
-    if payload.get('status') != 'success':
+    if not isinstance(payload, dict) or payload.get('status') != 'success':
         raise ValueError('Prometheus query failed')
-    return payload.get('data', {}).get('result', [])
+    data = payload.get('data')
+    if not isinstance(data, dict):
+        raise ValueError('Invalid Prometheus response')
+    return data
+
+
+def _prometheus_request(endpoint, params):
+    url = f'{PROMETHEUS_URL}{endpoint}?{urlencode(params)}'
+    result = _prometheus_data(url).get('result', [])
+    if not isinstance(result, list) or not all(isinstance(item, dict) for item in result):
+        raise ValueError('Invalid Prometheus result')
+    return result
 
 
 def _range_query(name, expression, end_timestamp):
@@ -88,8 +98,9 @@ def _range_query(name, expression, end_timestamp):
     })
     series = result[0].get('values', []) if result else []
     points = []
-    for timestamp, raw_value in series:
+    for point in series if isinstance(series, list) else []:
         try:
+            timestamp, raw_value = point
             value = float(raw_value)
             timestamp = float(timestamp)
             if not math.isfinite(value) or not math.isfinite(timestamp):
@@ -103,30 +114,35 @@ def _range_query(name, expression, end_timestamp):
 def _instant_query(name, expression):
     result = _prometheus_request('/api/v1/query', {'query': expression})
     if name == 'targets':
-        return name, {
-            item.get('metric', {}).get('job', 'unknown'): item.get('value', [None, '0'])[1] == '1'
-            for item in result
-        }
+        targets = {}
+        for item in result:
+            labels = item.get('metric')
+            value = item.get('value')
+            if isinstance(labels, dict) and isinstance(value, list) and len(value) > 1:
+                job = labels.get('job', 'unknown')
+                if isinstance(job, str):
+                    targets[job] = value[1] == '1'
+        return name, targets
     if not result:
         return name, None
     try:
         value = float(result[0].get('value', [None, None])[1])
-    except (TypeError, ValueError, IndexError):
+    except (TypeError, ValueError, IndexError, KeyError):
         return name, None
     # Prometheus may return NaN or infinity. JSON consumers cannot parse them.
     return name, value if math.isfinite(value) else None
 
 
 def _prometheus_alerts():
-    with urlopen(f'{PROMETHEUS_URL}/api/v1/alerts', timeout=PROMETHEUS_TIMEOUT_SECONDS) as response:
-        payload = json.load(response)
-    if payload.get('status') != 'success':
-        raise ValueError('Prometheus alert query failed')
+    data = _prometheus_data(f'{PROMETHEUS_URL}/api/v1/alerts')
+    raw_alerts = data.get('alerts', [])
+    if not isinstance(raw_alerts, list) or not all(isinstance(item, dict) for item in raw_alerts):
+        raise ValueError('Invalid Prometheus alerts')
 
     alerts = []
-    for alert in payload.get('data', {}).get('alerts', []):
-        labels = alert.get('labels', {})
-        annotations = alert.get('annotations', {})
+    for alert in raw_alerts:
+        labels = alert.get('labels') if isinstance(alert.get('labels'), dict) else {}
+        annotations = alert.get('annotations') if isinstance(alert.get('annotations'), dict) else {}
         alerts.append({
             'name': labels.get('alertname', 'Alert'),
             'severity': labels.get('severity', 'warning'),
