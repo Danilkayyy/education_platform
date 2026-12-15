@@ -138,8 +138,8 @@ class AIChatService:
         except (OSError, ValueError):
             logger.exception("Cannot resolve published RAG index")
             return
-        if version != self._index_version:
-            self._load_chroma()
+        if version != self._index_version and self._load_chroma():
+            self._load_toc()
 
     def _load_toc(self) -> None:
         self.toc_entries = []
@@ -147,9 +147,8 @@ class AIChatService:
             return
 
         try:
-            pdf = fitz.open(self.pdf_path)
-            raw_toc = pdf.get_toc(simple=False)
-            pdf.close()
+            with fitz.open(self.pdf_path) as pdf:
+                raw_toc = pdf.get_toc(simple=False)
         except Exception as exc:
             logger.error("Error loading PDF TOC: %s", exc)
             return

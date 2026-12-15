@@ -72,10 +72,23 @@ class IndexPublicationTests(SimpleTestCase):
         service.chroma_dir = str(self.root)
         service._index_lock = threading.RLock()
         service._index_version = "legacy"
-        service._load_chroma = Mock()
+        service._load_chroma = Mock(return_value=True)
+        service._load_toc = Mock()
         publish_index(self.root, self.generation)
         service._refresh_index()
         service._load_chroma.assert_called_once()
+        service._load_toc.assert_called_once()
         service._index_version = self.generation
         service._refresh_index()
         service._load_chroma.assert_called_once()
+
+    def test_failed_index_refresh_keeps_previous_table_of_contents(self):
+        self.make_generation()
+        publish_index(self.root, self.generation)
+        service = AIChatService.__new__(AIChatService)
+        service.chroma_dir = str(self.root)
+        service._index_version = "legacy"
+        service._load_chroma = Mock(return_value=False)
+        service._load_toc = Mock()
+        service._refresh_index()
+        service._load_toc.assert_not_called()
