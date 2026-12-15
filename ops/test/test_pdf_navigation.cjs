@@ -54,7 +54,7 @@ function browser() {
         console: { error() {} },
     });
     listeners.DOMContentLoaded();
-    return { window, element, rendered, resolveFirst: () => resolveFirst(response(1)), resolveResponse: resolveFirst, rejectFirst };
+    return { window, document, listeners, element, rendered, resolveFirst: () => resolveFirst(response(1)), resolveResponse: resolveFirst, rejectFirst };
 }
 
 test('rapid navigation renders the latest requested page', async () => {
@@ -101,4 +101,18 @@ test('a replaced textbook asks the reader to reload', async () => {
     await flush();
     assert.match(app.element('pdfErrorBanner').textContent, /Обновите страницу/);
     assert.deepEqual(app.rendered, []);
+});
+
+test('arrow shortcuts do not hijack interactive controls or modifier keys', async () => {
+    const app = browser();
+    await flush();
+    let prevented = false;
+    app.document.activeElement = { tagName: 'SELECT' };
+    app.listeners.keydown({ key: 'ArrowRight', preventDefault() { prevented = true; } });
+    app.document.activeElement = null;
+    app.listeners.keydown({ key: 'ArrowRight', ctrlKey: true, preventDefault() { prevented = true; } });
+    assert.equal(prevented, false);
+    app.resolveFirst();
+    await flush();
+    assert.deepEqual(app.rendered, [1]);
 });

@@ -499,8 +499,11 @@
         });
 
         document.addEventListener('keydown', function (e) {
-            const tag = document.activeElement && document.activeElement.tagName;
-            if (tag === 'INPUT' || tag === 'TEXTAREA') {
+            const active = document.activeElement;
+            const tag = active && active.tagName;
+            if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+                (active && active.isContentEditable) ||
+                ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(tag)) {
                 return;
             }
             if (e.key === 'ArrowLeft') {
