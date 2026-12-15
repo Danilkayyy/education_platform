@@ -62,6 +62,27 @@ class BM25IndexTests(unittest.TestCase):
 
         self.assertEqual(first, second)
 
+    def test_duplicate_identity_does_not_inflate_scores_or_corpus_statistics(self):
+        document = {"text": "Насос подает жидкость.", "metadata": {"page": 18, "chunk_index": 0}}
+        other = {"text": "Компрессор сжимает газ.", "metadata": {"page": 19, "chunk_index": 0}}
+        baseline = BM25Index([document, other])
+        duplicated = BM25Index([document, document, other])
+
+        self.assertEqual(duplicated.count, baseline.count)
+        self.assertEqual(duplicated.document_frequencies, baseline.document_frequencies)
+        self.assertEqual(duplicated.search("насос", k=2), baseline.search("насос", k=2))
+
+    def test_conflicting_identity_keeps_first_document(self):
+        metadata = {"page": 18, "chunk_index": 0}
+        with self.assertLogs("core.rag_retrieval", level="WARNING"):
+            index = BM25Index([
+                {"text": "Насос подает жидкость.", "metadata": metadata},
+                {"text": "Компрессор сжимает газ.", "metadata": metadata},
+            ])
+        self.assertEqual(index.count, 1)
+        self.assertEqual(index.search("компрессор"), [])
+        self.assertEqual(index.search("насос")[0]["text"], "Насос подает жидкость.")
+
     def test_collection_adapter_loads_documents_and_metadata(self):
         collection = Mock()
         collection.get.return_value = {

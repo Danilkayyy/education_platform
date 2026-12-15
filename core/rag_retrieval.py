@@ -2,10 +2,13 @@
 
 import hashlib
 import math
+import logging
 import re
 from collections import Counter, defaultdict
 from typing import Dict, Iterable, List, Optional
 
+
+logger = logging.getLogger(__name__)
 
 _TOKEN_RE = re.compile(r"[a-zа-яё0-9]+(?:[./-][a-zа-яё0-9]+)*", re.IGNORECASE)
 _STOPWORDS = frozenset(
@@ -69,6 +72,10 @@ class BM25Index:
                 for field in ("title", "chapter", "section", "subsection")
             )
             key = document.get("key") or document_key(text, metadata)
+            if key in self.documents:
+                if self.documents[key]["text"] != text:
+                    logger.warning("Conflicting BM25 document identity: %s", key)
+                continue
             terms = _tokens(f"{text} {heading}")
             frequencies = Counter(terms)
             index = len(self.lengths)
