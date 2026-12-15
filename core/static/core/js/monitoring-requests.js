@@ -80,5 +80,12 @@
     return Number.isFinite(date.getTime()) ? date : null;
   }
 
-  return { requestJson, createPoller, metricValue, chartSamples, parseTimestamp };
+  function appendSample(series, time, value) {
+    const samples = Array.isArray(series) ? series : [];
+    const numeric = metricValue(value);
+    if (numeric === null || !Number.isFinite(time) || samples.some((point) => point.time === time)) return samples;
+    return [...samples.filter((point) => point.time >= time - 3600000), { time, value: numeric }].slice(-4000);
+  }
+
+  return { requestJson, createPoller, metricValue, chartSamples, parseTimestamp, appendSample };
 });

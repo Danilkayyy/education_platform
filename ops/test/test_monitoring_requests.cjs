@@ -68,3 +68,10 @@ test('invalid update timestamps do not break metric rendering', () => {
   assert.equal(parseTimestamp(null), null);
   assert.equal(parseTimestamp('2026-01-01T00:00:00Z').toISOString(), '2026-01-01T00:00:00.000Z');
 });
+
+test('cached monitoring responses do not duplicate samples', () => {
+  const { appendSample } = require('../../core/static/core/js/monitoring-requests.js');
+  const first = appendSample([], 1000, 20);
+  assert.deepEqual(appendSample(first, 1000, 20), first);
+  assert.deepEqual(appendSample(first, 2000, null), first);
+});

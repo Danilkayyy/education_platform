@@ -202,14 +202,12 @@
       }
     }
 
-    const timestamp = Date.now();
-    [['cpu', data.cpu_current], ['memory', data.memory_current]].forEach(([key, value]) => {
-      const numeric = window.MonitoringRequests.metricValue(value);
-      if (numeric === null) return;
-      chartData[key] = chartData[key] || [];
-      chartData[key].push({ time: timestamp, value: numeric });
-      chartData[key] = chartData[key].filter((point) => point.time >= timestamp - 3600000).slice(-4000);
-    });
+    const sampledAt = window.MonitoringRequests.parseTimestamp(data.updated_at);
+    if (sampledAt && !data.metrics_stale) {
+      [['cpu', data.cpu_current], ['memory', data.memory_current]].forEach(([key, value]) => {
+        chartData[key] = window.MonitoringRequests.appendSample(chartData[key], sampledAt.getTime(), value);
+      });
+    }
     try { redraw(); } catch (_) { /* A chart issue must not hide live metric updates. */ }
     setMonitoringError(Boolean(data.monitoring_error));
   };
