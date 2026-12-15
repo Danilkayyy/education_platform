@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import shutil
@@ -10,6 +11,20 @@ from pypdf import PdfReader, PdfWriter
 from pypdf.generic import ArrayObject, NameObject
 
 logger = logging.getLogger(__name__)
+
+
+_MANAGED_DESTINATIONS_KEY = '/DigitalTextbookManagedDestinations'
+
+
+def _managed_destination_names(reader):
+    """Read only the destinations owned by the equipment catalogue."""
+    try:
+        names = json.loads((reader.metadata or {}).get(_MANAGED_DESTINATIONS_KEY, '[]'))
+    except (TypeError, ValueError):
+        return set()
+    if not isinstance(names, list):
+        return set()
+    return {name for name in names if isinstance(name, str) and 0 < len(name) <= 200}
 
 
 def _remove_named_destinations(writer, names):
@@ -107,18 +122,26 @@ class Equipment(models.Model):
             invalid_count = 0
             bookmarks = cls.objects.exclude(bookmark_name__isnull=True).exclude(bookmark_name='')
             bookmarks = list(bookmarks.only('bookmark_name', 'bookmark_page').order_by('pk'))
-            _remove_named_destinations(writer, {item.bookmark_name for item in bookmarks})
-            seen_names = set()
+            destinations = {}
             for equipment in bookmarks:
-                if equipment.bookmark_name in seen_names:
+                if not equipment.bookmark_page or not 1 <= equipment.bookmark_page <= page_count:
                     invalid_count += 1
                     continue
-                seen_names.add(equipment.bookmark_name)
-                if equipment.bookmark_page and 1 <= equipment.bookmark_page <= page_count:
-                    writer.add_named_destination(equipment.bookmark_name, equipment.bookmark_page - 1)
-                    added_count += 1
-                else:
+                if equipment.bookmark_name in destinations:
                     invalid_count += 1
+                    continue
+                destinations[equipment.bookmark_name] = equipment.bookmark_page - 1
+
+            # Remember ownership across rebuilds so renamed and deleted
+            # catalogue entries do not leave stale destinations in the PDF.
+            previous_names = _managed_destination_names(reader)
+            _remove_named_destinations(writer, previous_names | set(destinations))
+            for name, page_index in destinations.items():
+                writer.add_named_destination(name, page_index)
+                added_count += 1
+            writer.add_metadata({
+                _MANAGED_DESTINATIONS_KEY: json.dumps(sorted(destinations), ensure_ascii=True),
+            })
 
             descriptor, temporary_path = tempfile.mkstemp(
                 prefix='.bookmarks-', suffix='.pdf', dir=os.path.dirname(pdf_path)
