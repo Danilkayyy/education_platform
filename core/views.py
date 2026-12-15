@@ -7,9 +7,9 @@ from django.core.paginator import Paginator
 from django.core.exceptions import RequestDataTooBig
 from django.db import DatabaseError, connection, models, transaction
 from django.conf import settings
-from django.http import JsonResponse, HttpResponse, HttpResponseForbidden
+from django.http import JsonResponse, HttpResponse, HttpResponseForbidden, FileResponse, Http404
 from django.urls import reverse
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_safe
 from django.utils import timezone
 from django.core.cache import cache
 from django_redis.exceptions import ConnectionInterrupted
@@ -279,6 +279,27 @@ def news_list(request):
 def news_detail(request, news_id):
     news = get_object_or_404(News, id=news_id, is_published=True)
     return render(request, 'core/news_detail.html', {'news': news})
+
+
+
+@never_cache
+@require_safe
+def news_attachment(request, news_id):
+    """Serve published attachments and permit authorized staff to preview drafts."""
+    news = get_object_or_404(News, pk=news_id)
+    if not news.is_published and not request.user.has_perm('core.view_news'):
+        raise Http404
+    if not news.attachment:
+        raise Http404
+    try:
+        stream = news.attachment.open('rb')
+    except (OSError, ValueError):
+        raise Http404
+    response = FileResponse(stream, as_attachment=True, filename=os.path.basename(news.attachment.name),
+                            content_type='application/octet-stream')
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Content-Security-Policy'] = 'sandbox'
+    return response
 
 
 # ========== КАТАЛОГ ОБОРУДОВАНИЯ ==========

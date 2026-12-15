@@ -65,6 +65,7 @@ urlpatterns = [
     # Новости
     path('news/', views.news_list, name='news_list'),
     path('news/<int:news_id>/', views.news_detail, name='news_detail'),
+    path('news/<int:news_id>/attachment/', views.news_attachment, name='news_attachment'),
 
     # Каталог оборудования
     path('catalog/', views.catalog, name='catalog'),
