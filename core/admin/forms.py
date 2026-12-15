@@ -337,6 +337,11 @@ class EquipmentAdminForm(forms.ModelForm):
             if name:
                 if page is None:
                     self.add_error('bookmark_page', 'Укажите страницу для именованной закладки.')
+                elif page > 0:
+                    from ..pdf_security import get_pdf_page_count
+                    page_count = get_pdf_page_count()
+                    if page_count and page > page_count:
+                        self.add_error('bookmark_page', f'В учебнике только {page_count} страниц.')
                 existing = Equipment.objects.filter(bookmark_name=name)
                 if self.instance.pk:
                     existing = existing.exclude(pk=self.instance.pk)
