@@ -271,8 +271,10 @@
     }
 
     async function checkAIStatus() {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 8000);
         try {
-            const response = await fetch('/ai/status/');
+            const response = await fetch('/ai/status/', { cache: 'no-store', signal: controller.signal });
             if (!response.ok) throw new Error('status_error');
             const data = await response.json();
             aiStatus.style.background = data.status === 'ok' ? '#4caf50' : '#f44336';
@@ -282,6 +284,8 @@
         } catch (error) {
             aiStatus.style.background = '#f44336';
             aiStatusText.textContent = 'AI офлайн';
+        } finally {
+            window.clearTimeout(timeout);
         }
     }
 
