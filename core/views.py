@@ -238,7 +238,7 @@ def home(request):
 
 # ========== НОВОСТИ ==========
 def news_list(request):
-    news = News.objects.filter(is_published=True).order_by('-created_at')
+    news = News.objects.filter(is_published=True).order_by('-created_at', '-pk')
     paginator = Paginator(news, 6)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
