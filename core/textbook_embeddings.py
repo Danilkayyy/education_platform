@@ -15,7 +15,7 @@ from langchain_core.embeddings import Embeddings
 from langchain_huggingface import HuggingFaceEmbeddings
 from pypdf import PdfReader
 
-from .rag_index import publish_index
+from .rag_index import publish_index, resolve_index
 
 
 DEFAULT_EMBEDDING_MODEL = "intfloat/multilingual-e5-base"
@@ -505,6 +505,7 @@ def rebuild_chroma(
     model_name: str = DEFAULT_EMBEDDING_MODEL,
     collection_name: str = "textbook",
     provenance: Optional[Dict[str, Any]] = None,
+    toc_metadata: Optional[Dict[str, Any]] = None,
 ) -> int:
     root = Path(persist_directory)
     generation = uuid.uuid4().hex
@@ -523,6 +524,8 @@ def rebuild_chroma(
             raise RuntimeError(
                 f"The staging index contains {vector_count} vectors for {len(documents)} chunks"
             )
+        if toc_metadata is not None:
+            save_toc_metadata(toc_metadata, directory / "toc_metadata.json")
         (directory / "rag_manifest.json").write_text(
             json.dumps(
                 {
@@ -563,7 +566,7 @@ def build_textbook_embeddings(
     validate_chunk_settings(chunk_size, chunk_overlap)
     pdf_path = pdf_path or get_default_pdf_path()
     chroma_dir = chroma_dir or get_default_chroma_dir()
-    toc_metadata_path = toc_metadata_path or get_default_toc_metadata_path()
+    requested_toc_path = toc_metadata_path
 
     before = pdf_path.stat()
     fingerprint = source_fingerprint(pdf_path)
@@ -576,8 +579,13 @@ def build_textbook_embeddings(
         documents, persist_directory=chroma_dir, model_name=model_name,
         provenance={"pdf_sha256": fingerprint, "pages": len(pages),
                     "chunk_size": chunk_size, "chunk_overlap": chunk_overlap},
+        toc_metadata=toc_metadata,
     )
-    save_toc_metadata(toc_metadata, toc_metadata_path)
+    generation_dir, _ = resolve_index(chroma_dir)
+    toc_metadata_path = generation_dir / 'toc_metadata.json'
+    if requested_toc_path is not None:
+        save_toc_metadata(toc_metadata, requested_toc_path)
+        toc_metadata_path = requested_toc_path
 
     return {
         "pdf_path": str(pdf_path),
