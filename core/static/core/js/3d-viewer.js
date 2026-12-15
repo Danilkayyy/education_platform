@@ -30,6 +30,7 @@ let selectableMeshes = [];
 let pointerHandler = null;
 let stageObserver = null;
 let resizeFrame = 0;
+let needsRender = true;
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -195,6 +196,8 @@ function configureRenderer() {
     controls.maxDistance = 80;
     controls.zoomSpeed = 0.85;
     controls.rotateSpeed = 0.72;
+    controls.addEventListener('change', () => { needsRender = true; });
+    needsRender = true;
 
     addStudioLighting();
     addGround();
@@ -208,6 +211,7 @@ function configureRenderer() {
 }
 
 function frameModel(preserveOrientation, preferredDirection) {
+    needsRender = true;
     if (!camera || !controls || !modelBounds) return;
 
     const viewDirection = preferredDirection
@@ -249,6 +253,7 @@ function frameModel(preserveOrientation, preferredDirection) {
 }
 
 function setCameraView(view) {
+    needsRender = true;
     if (!camera || !controls || !modelBounds) return;
     const directionByView = {
         front: new THREE.Vector3(0, 0.08, 1),
@@ -268,6 +273,7 @@ function setCameraView(view) {
 }
 
 function updateSectionPlane(axis) {
+    needsRender = true;
     const slider = document.getElementById('section' + axis.toUpperCase());
     const output = document.getElementById('section' + axis.toUpperCase() + 'Value');
     if (!slider || !output || !renderer) return;
@@ -279,6 +285,7 @@ function updateSectionPlane(axis) {
 }
 
 function setSectionClipping(enabled) {
+    needsRender = true;
     if (!currentModel) return;
     currentModel.traverse(function (object) {
         if (!object.isMesh) return;
@@ -389,6 +396,7 @@ function localPositionForWorldOffset(record, offset) {
 }
 
 function applyLayout(mode, amount) {
+    needsRender = true;
     if (!currentModel || meshRecords.length < 2) return;
 
     layoutMode = mode;
@@ -513,7 +521,10 @@ function hideTooltip() {
 function renderLoop() {
     if (!renderer || !scene || !camera) return;
     controls.update();
-    renderer.render(scene, camera);
+    if (needsRender) {
+        needsRender = false;
+        renderer.render(scene, camera);
+    }
     animationFrame = requestAnimationFrame(renderLoop);
 }
 
@@ -728,6 +739,7 @@ function scheduleViewerResize() {
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
         renderer.setSize(width, height);
+        needsRender = true;
         if (currentModel) frameModel(true);
     });
 }
