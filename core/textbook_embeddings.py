@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import shutil
@@ -489,11 +490,21 @@ def _get_embeddings(model_name: str = DEFAULT_EMBEDDING_MODEL) -> E5Embeddings:
     return E5Embeddings(model_name=model_name)
 
 
+def source_fingerprint(path: Path) -> str:
+    """Return a content hash for the PDF used to build an index."""
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def rebuild_chroma(
     documents: List[Document],
     persist_directory: Path,
     model_name: str = DEFAULT_EMBEDDING_MODEL,
     collection_name: str = "textbook",
+    provenance: Optional[Dict[str, Any]] = None,
 ) -> int:
     root = Path(persist_directory)
     generation = uuid.uuid4().hex
@@ -520,6 +531,7 @@ def rebuild_chroma(
                     "query_prefix": QUERY_PREFIX,
                     "collection": collection_name,
                     "vectors": vector_count,
+                    "provenance": provenance or {},
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -553,9 +565,18 @@ def build_textbook_embeddings(
     chroma_dir = chroma_dir or get_default_chroma_dir()
     toc_metadata_path = toc_metadata_path or get_default_toc_metadata_path()
 
+    before = pdf_path.stat()
+    fingerprint = source_fingerprint(pdf_path)
     pages, toc_metadata = parse_pdf(pdf_path)
+    after = pdf_path.stat()
+    if (before.st_mtime_ns, before.st_size, before.st_ino) != (after.st_mtime_ns, after.st_size, after.st_ino):
+        raise RuntimeError("The source PDF changed during parsing; retry the index build")
     documents = build_documents(pages, source_path=pdf_path, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
-    vector_count = rebuild_chroma(documents, persist_directory=chroma_dir, model_name=model_name)
+    vector_count = rebuild_chroma(
+        documents, persist_directory=chroma_dir, model_name=model_name,
+        provenance={"pdf_sha256": fingerprint, "pages": len(pages),
+                    "chunk_size": chunk_size, "chunk_overlap": chunk_overlap},
+    )
     save_toc_metadata(toc_metadata, toc_metadata_path)
 
     return {
