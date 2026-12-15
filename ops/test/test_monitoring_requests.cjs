@@ -47,3 +47,11 @@ test('polling pauses in hidden tabs and resumes without overlap', async () => {
   assert.equal(timer, null);
   assert.equal(listener, null);
 });
+
+test('missing metrics do not become zero-valued chart samples', () => {
+  const { metricValue } = require('../../core/static/core/js/monitoring-requests.js');
+  assert.equal(metricValue(null), null);
+  assert.equal(metricValue(''), null);
+  assert.equal(metricValue('NaN'), null);
+  assert.equal(metricValue('0'), 0);
+});
