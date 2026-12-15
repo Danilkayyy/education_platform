@@ -130,7 +130,7 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
                 request_started = time.monotonic()
                 try:
                     async with client.stream(
-                        'GET', path, headers=headers, follow_redirects=True
+                        'GET', path, headers=headers, follow_redirects=False
                     ) as response:
                         if request_headers and 'Range' in request_headers:
                             remaining = RANGE_BYTES
@@ -141,7 +141,7 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
                         else:
                             await response.aread()
                         stats['requests_total'] += 1
-                        if response.status_code >= 400:
+                        if not 200 <= response.status_code < 300:
                             stats['errors'] += 1
                 except (httpx.HTTPError, OSError):
                     stats['requests_total'] += 1
@@ -209,7 +209,10 @@ async def _run_users(run_id, run_data, state, session_keys, request_data):
             await asyncio.sleep(1)
 
         stop_event.set()
-        await asyncio.gather(*users, return_exceptions=True)
+        outcomes = await asyncio.gather(*users, return_exceptions=True)
+        for outcome in outcomes:
+            if isinstance(outcome, BaseException):
+                raise RuntimeError("A virtual user failed unexpectedly") from outcome
 
     latencies = sorted(stats['latencies'])
     p95_index = max(0, min(len(latencies) - 1, int(len(latencies) * 0.95))) if latencies else 0
