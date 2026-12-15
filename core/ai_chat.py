@@ -21,7 +21,7 @@ from .rag_summary import extract_summary
 from .rag_index import resolve_index
 from .rag_navigation import requested_toc_reference
 from .rag_retrieval import BM25Index, document_key
-from .rag_reranker import candidate_limit, rerank_results
+from .rag_reranker import candidate_limit, rerank_results, reranker_config
 from .textbook_embeddings import _clean_text, _get_embeddings
 from .qwen_client import (
     QWEN_API_KEY,
@@ -52,7 +52,7 @@ _PAGE_REFERENCE = re.compile(
     re.IGNORECASE,
 )
 
-_SEARCH_CACHE_VERSION = 1
+_SEARCH_CACHE_VERSION = 2
 _SEARCH_CACHE_TTL_SECONDS = 90
 
 
@@ -66,10 +66,7 @@ def _search_cache_key(query: str, k: int, index_version: str = "") -> str:
         "lexical_weight": AI_LEXICAL_RRF_WEIGHT,
         "rrf_constant": RRF_RANK_CONSTANT,
         "reranker_enabled": enabled not in {"0", "false", "no", "off"},
-        "reranker_candidates": os.environ.get("RAG_RERANKER_CANDIDATES", "50"),
-        "reranker_model": os.environ.get("RAG_RERANKER_MODEL", ""),
-        "reranker_revision": os.environ.get("RAG_RERANKER_REVISION", ""),
-        "reranker_max_length": os.environ.get("RAG_RERANKER_MAX_LENGTH", "192"),
+        "reranker": reranker_config(),
     }
     payload = json.dumps(
         [_SEARCH_CACHE_VERSION, query.strip(), profile],
