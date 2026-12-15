@@ -360,7 +360,6 @@
                 response = await fetch(`/ai/jobs/${encodeURIComponent(jobId)}/`, {
                     headers: { 'Accept': 'application/json' },
                     cache: 'no-store',
-                signal: controller.signal,
                 });
                 networkFailures = 0;
             } catch (error) {
