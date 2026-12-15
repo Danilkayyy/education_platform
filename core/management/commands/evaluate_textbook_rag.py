@@ -1,6 +1,7 @@
 """Evaluate page retrieval against the fixed, versioned textbook benchmark."""
 
 import json
+import hashlib
 import math
 import os
 import statistics
@@ -57,9 +58,10 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         benchmark_path = Path(settings.BASE_DIR) / "docs" / "rag_benchmark_v1.json"
         try:
-            benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
+            benchmark_bytes = benchmark_path.read_bytes()
+            benchmark = json.loads(benchmark_bytes.decode("utf-8"))
             questions = benchmark["questions"]
-        except (OSError, KeyError, json.JSONDecodeError) as exc:
+        except (OSError, KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise CommandError(f"Cannot load benchmark: {exc}") from exc
         if len(questions) != 40:
             raise CommandError("Benchmark v1 must contain exactly 40 questions")
@@ -106,6 +108,8 @@ class Command(BaseCommand):
         config = reranker_config()
         summary = {
             "benchmark_version": benchmark.get("version"),
+            "benchmark_sha256": hashlib.sha256(benchmark_bytes).hexdigest(),
+            "index_generation": service._index_version,
             "gold_definition": benchmark.get("gold_definition"),
             "queries": len(questions),
             "search_cache_enabled": options["use_cache"],
