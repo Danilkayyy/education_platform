@@ -330,15 +330,13 @@
   try { redraw(); } catch (_) { /* The data cards can still refresh without a chart. */ }
   window.addEventListener('resize', redraw, { passive: true });
 
-  const poll = async () => {
+  const poller = window.MonitoringRequests.createPoller(async () => {
     try {
       const data = await requestJson(page.dataset.metricsUrl);
       renderMetrics(data);
     } catch (_) {
       setMonitoringError(true);
-    } finally {
-      window.setTimeout(poll, 1000);
     }
-  };
-  poll();
+  }, { document, interval: 1000 });
+  poller.start();
 })();

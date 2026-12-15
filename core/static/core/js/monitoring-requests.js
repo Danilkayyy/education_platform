@@ -25,5 +25,41 @@
       clearTimer(timer);
     }
   }
-  return { requestJson };
+
+  function createPoller(task, options = {}) {
+    const doc = options.document || globalThis.document;
+    const setTimer = options.setTimer || ((fn, ms) => setTimeout(fn, ms));
+    const clearTimer = options.clearTimer || ((timer) => clearTimeout(timer));
+    let timer = null, running = false, stopped = true;
+    const run = async () => {
+      timer = null;
+      if (stopped || doc.hidden || running) return;
+      running = true;
+      try { await task(); } finally {
+        running = false;
+        if (!stopped && !doc.hidden) timer = setTimer(run, options.interval || 1000);
+      }
+    };
+    const visibilityChanged = () => {
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+      if (!doc.hidden) void run();
+    };
+    return {
+      start() {
+        if (!stopped) return;
+        stopped = false;
+        doc.addEventListener('visibilitychange', visibilityChanged);
+        void run();
+      },
+      stop() {
+        stopped = true;
+        if (timer !== null) clearTimer(timer);
+        timer = null;
+        doc.removeEventListener('visibilitychange', visibilityChanged);
+      },
+    };
+  }
+
+  return { requestJson, createPoller };
 });

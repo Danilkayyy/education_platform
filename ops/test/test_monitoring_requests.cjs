@@ -24,3 +24,26 @@ test('successful JSON responses clear their timer', async () => {
   assert.deepEqual(result, { cpu: 3 });
   assert.equal(cleared, true);
 });
+
+test('polling pauses in hidden tabs and resumes without overlap', async () => {
+  const { createPoller } = require('../../core/static/core/js/monitoring-requests.js');
+  let listener, calls = 0, finish, timer;
+  const document = {
+    hidden: false,
+    addEventListener(_, fn) { listener = fn; },
+    removeEventListener() { listener = null; },
+  };
+  const poller = createPoller(() => { calls++; return new Promise(resolve => { finish = resolve; }); }, {
+    document, setTimer(fn) { timer = fn; return 1; }, clearTimer() { timer = null; },
+  });
+  poller.start();
+  document.hidden = true; listener();
+  document.hidden = false; listener();
+  assert.equal(calls, 1);
+  finish();
+  await new Promise(setImmediate);
+  assert.equal(typeof timer, 'function');
+  poller.stop();
+  assert.equal(timer, null);
+  assert.equal(listener, null);
+});
