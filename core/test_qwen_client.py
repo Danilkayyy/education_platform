@@ -66,7 +66,7 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["json"], {
             "model": "Qwen3.8-27B-Multimodal",
             "temperature": 0.2,
-            "max_tokens": 1024,
+            "max_tokens": qwen_client.QWEN_MAX_COMPLETION_TOKENS,
             "messages": [{"role": "user", "content": "Вопрос по учебнику"}],
         })
         self.assertFalse(factory.call_args.kwargs["follow_redirects"])
@@ -244,6 +244,15 @@ class QwenClientTests(unittest.IsolatedAsyncioTestCase):
         for value in ("nan", "inf", "-inf"):
             with self.subTest(value=value), patch.dict(os.environ, {"QWEN_API_TIMEOUT_SECONDS": value}):
                 self.assertEqual(qwen_client._read_api_timeout(), 40.0)
+
+    def test_completion_limit_is_bounded_and_invalid_value_uses_default(self):
+        for value, expected in (("32", 128), ("9000", 2048), ("384", 384)):
+            with self.subTest(value=value), patch.dict(
+                os.environ, {"QWEN_MAX_COMPLETION_TOKENS": value}
+            ):
+                self.assertEqual(qwen_client._read_max_completion_tokens(), expected)
+        with patch.dict(os.environ, {"QWEN_MAX_COMPLETION_TOKENS": "invalid"}):
+            self.assertEqual(qwen_client._read_max_completion_tokens(), 512)
 
     def test_api_timeout_is_bounded_and_invalid_value_uses_default(self):
         with patch.dict(os.environ, {"QWEN_API_TIMEOUT_SECONDS": "120"}):

@@ -35,6 +35,18 @@ def _read_api_timeout() -> float:
 
 
 QWEN_API_TIMEOUT_SECONDS = _read_api_timeout()
+
+def _read_max_completion_tokens() -> int:
+    default = 512
+    try:
+        configured = int(os.environ.get('QWEN_MAX_COMPLETION_TOKENS', default))
+    except (TypeError, ValueError):
+        logger.warning('Invalid Qwen completion limit; using %s tokens', default)
+        return default
+    return min(2048, max(128, configured))
+
+
+QWEN_MAX_COMPLETION_TOKENS = _read_max_completion_tokens()
 QWEN_REQUESTS_PER_MINUTE = 5
 QWEN_RATE_WINDOW_SECONDS = 60
 _QWEN_RATE_KEY = "qwen-api:requests:v1"
@@ -187,7 +199,7 @@ async def _post_completion(endpoint: str, prompt: str) -> httpx.Response:
             json={
                 "model": QWEN_MODEL,
                 "temperature": 0.2,
-                "max_tokens": 1024,
+                "max_tokens": QWEN_MAX_COMPLETION_TOKENS,
                 "messages": [{"role": "user", "content": prompt}],
             },
         )
