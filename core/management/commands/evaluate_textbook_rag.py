@@ -45,6 +45,32 @@ def _metrics(ranks):
     }
 
 
+def _top_hits(results):
+    fields = ("page", "chapter", "section", "subsection", "chunk_index", "_rerank_rank")
+    return [
+        {field: result[field] for field in fields if result.get(field) is not None}
+        for result in results[:10]
+    ]
+
+
+def _query_diagnostic(index, item, baseline, reranked):
+    return {
+        "index": index,
+        "query": item["query"],
+        "target": {"page": item["gold_page"], "section": item["section"]},
+        "baseline": {
+            "page_rank": _rank(baseline, "page", item["gold_page"]),
+            "section_rank": _rank(baseline, "section", item["section"]),
+            "top_hits": _top_hits(baseline),
+        },
+        "reranked": {
+            "page_rank": _rank(reranked, "page", item["gold_page"]),
+            "section_rank": _rank(reranked, "section", item["section"]),
+            "top_hits": _top_hits(reranked),
+        },
+    }
+
+
 class Command(BaseCommand):
     help = "Run the fixed 40-question E5 + BM25 + cross-encoder benchmark."
 
@@ -55,6 +81,11 @@ class Command(BaseCommand):
         parser.add_argument(
             "--output",
             help="Optional path for a JSON copy of the results.",
+        )
+        parser.add_argument(
+            "--include-diagnostics",
+            action="store_true",
+            help="Include per-question ranks and the top ten page/section hits.",
         )
 
     def handle(self, *args, **options):
@@ -77,10 +108,11 @@ class Command(BaseCommand):
         original_flag = os.environ.get("RAG_RERANKER_ENABLED")
         baseline_page, baseline_section = [], []
         reranked_page, reranked_section, latency_ms = [], [], []
+        query_diagnostics = []
         reranker_used = 0
         try:
             os.environ["RAG_RERANKER_ENABLED"] = "0"
-            for item in questions:
+            for index, item in enumerate(questions, start=1):
                 baseline = service._search(item["query"], k=10, use_cache=options["use_cache"])
                 baseline_page.append(_rank(baseline, "page", item["gold_page"]))
                 baseline_section.append(_rank(baseline, "section", item["section"]))
@@ -92,6 +124,8 @@ class Command(BaseCommand):
                 reranker_used += int(any("_rerank_rank" in row for row in reranked))
                 reranked_page.append(_rank(reranked, "page", item["gold_page"]))
                 reranked_section.append(_rank(reranked, "section", item["section"]))
+                if options["include_diagnostics"]:
+                    query_diagnostics.append(_query_diagnostic(index, item, baseline, reranked))
                 os.environ["RAG_RERANKER_ENABLED"] = "0"
         finally:
             if original_flag is None:
@@ -141,6 +175,8 @@ class Command(BaseCommand):
                 "mean": round(statistics.mean(sorted_latency), 1),
             },
         }
+        if options["include_diagnostics"]:
+            summary["query_diagnostics"] = query_diagnostics
         rendered = json.dumps(summary, ensure_ascii=False, indent=2)
         if options.get("output"):
             write_report(options["output"], rendered + "\n")

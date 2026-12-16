@@ -2,7 +2,9 @@ import json
 import unittest
 from pathlib import Path
 
-from .management.commands.evaluate_textbook_rag import _metrics, _rank
+from .management.commands.evaluate_textbook_rag import (
+    _metrics, _query_diagnostic, _rank,
+)
 
 
 class RetrievalMetricsTests(unittest.TestCase):
@@ -17,6 +19,25 @@ class RetrievalMetricsTests(unittest.TestCase):
         results = [{"page": 5}, {"page": 5}, {"page": 10}]
         self.assertEqual(_rank(results, "page", 10), 2)
         self.assertEqual(_rank(results, "page", 20), 0)
+
+    def test_query_diagnostic_exposes_ranks_and_metadata_without_chunk_text(self):
+        item = {"query": "как работает узел?", "section": "4.2", "gold_page": 12}
+        baseline = [
+            {"page": 11, "chapter": "Глава 4", "section": "4.1", "text": "private text"},
+            {"page": 12, "chapter": "Глава 4", "section": "4.2", "chunk_index": 3},
+        ]
+        reranked = [
+            {"page": 12, "chapter": "Глава 4", "section": "4.2", "chunk_index": 3, "_rerank_rank": 1},
+        ]
+
+        detail = _query_diagnostic(7, item, baseline, reranked)
+
+        self.assertEqual(detail["index"], 7)
+        self.assertEqual(detail["baseline"]["page_rank"], 2)
+        self.assertEqual(detail["baseline"]["section_rank"], 2)
+        self.assertEqual(detail["reranked"]["page_rank"], 1)
+        self.assertEqual(detail["reranked"]["top_hits"][0]["_rerank_rank"], 1)
+        self.assertNotIn("text", detail["baseline"]["top_hits"][0])
 
     def test_benchmark_has_40_complete_questions(self):
         fixture = Path(__file__).resolve().parents[1] / "docs" / "rag_benchmark_v1.json"
