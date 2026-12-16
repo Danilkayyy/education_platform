@@ -1,0 +1,185 @@
+{
+  "experiment_date": "2026-12-16",
+  "benchmark_version": 1,
+  "benchmark_sha256": "580f928aedad77950d002b2bc8f3e4358f2f95ebd1de25b3891f13d0a0b8da45",
+  "index_generation": "legacy",
+  "gold_definition": "TOC-start-page proxy: one target page per question, taken from the start page of its PDF contents section; these are not manually judged supporting-page labels.",
+  "queries": 40,
+  "search_cache_enabled": false,
+  "fixed_retrieval_profile": {
+    "dense_candidates": 50,
+    "lexical_candidates": 50,
+    "lexical_weight": 0.75,
+    "rrf_constant": 3
+  },
+  "reranker": {
+    "model": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "revision": "1427fd652930e4ba29e8149678df786c240d8825",
+    "max_length": 192,
+    "cpu_threads": 2,
+    "batch_size": 32
+  },
+  "constraints": {
+    "recall_at_10_strictly_greater_than": 0.8,
+    "p95_latency_ms_strictly_less_than": 4000
+  },
+  "candidate_results": [
+    {
+      "candidates": 20,
+      "all": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5385,
+        "nDCG@10": 0.6005,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5365,
+        "nDCG@10": 0.5985,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5444,
+        "nDCG@10": 0.6063,
+        "n": 10
+      },
+      "latency_ms": {
+        "p50": 1282.5,
+        "p95": 1420.6,
+        "mean": 1356.9
+      }
+    },
+    {
+      "candidates": 30,
+      "all": {
+        "Recall@10": 0.775,
+        "MRR@10": 0.5181,
+        "nDCG@10": 0.5795,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.7667,
+        "MRR@10": 0.5093,
+        "nDCG@10": 0.5705,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5444,
+        "nDCG@10": 0.6063,
+        "n": 10
+      },
+      "latency_ms": {
+        "p50": 2048.8,
+        "p95": 2190.1,
+        "mean": 2096.5
+      }
+    },
+    {
+      "candidates": 40,
+      "all": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5372,
+        "nDCG@10": 0.5992,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5348,
+        "nDCG@10": 0.5969,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5444,
+        "nDCG@10": 0.6063,
+        "n": 10
+      },
+      "latency_ms": {
+        "p50": 2691.9,
+        "p95": 2816.6,
+        "mean": 2712.0
+      }
+    },
+    {
+      "candidates": 50,
+      "all": {
+        "Recall@10": 0.825,
+        "MRR@10": 0.526,
+        "nDCG@10": 0.5963,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5143,
+        "nDCG@10": 0.5811,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.9,
+        "MRR@10": 0.5611,
+        "nDCG@10": 0.6419,
+        "n": 10
+      },
+      "latency_ms": {
+        "p50": 3320.9,
+        "p95": 3471.0,
+        "mean": 3346.5
+      }
+    },
+    {
+      "candidates": 60,
+      "all": {
+        "Recall@10": 0.825,
+        "MRR@10": 0.523,
+        "nDCG@10": 0.5937,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5139,
+        "nDCG@10": 0.5807,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.9,
+        "MRR@10": 0.5504,
+        "nDCG@10": 0.6327,
+        "n": 10
+      },
+      "latency_ms": {
+        "p50": 4069.4,
+        "p95": 4194.4,
+        "mean": 4096.5
+      }
+    },
+    {
+      "candidates": 70,
+      "all": {
+        "Recall@10": 0.75,
+        "MRR@10": 0.5151,
+        "nDCG@10": 0.5716,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.7,
+        "MRR@10": 0.5039,
+        "nDCG@10": 0.5518,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.9,
+        "MRR@10": 0.5486,
+        "nDCG@10": 0.6309,
+        "n": 10
+      },
+      "latency_ms": {
+        "p50": 4722.9,
+        "p95": 4835.0,
+        "mean": 4741.7
+      }
+    }
+  ],
+  "selected_candidates": 50
+}
