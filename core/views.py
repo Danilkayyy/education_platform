@@ -353,11 +353,12 @@ def _catalog_sort_options(params):
 
 
 def catalog(request):
+    params = _catalog_query_params(request.GET)
     # Базовая выборка - только активное оборудование
     equipments = Equipment.objects.filter(is_active=True)
 
     # === ПОИСК ===
-    search_query = (request.GET.get('q') or '').strip()[:200]
+    search_query = (params.get('q') or '').strip()[:200]
     if search_query:
         fields = (
             'name', 'bookmark_name', 'short_description', 'full_description', 'description',
@@ -373,7 +374,7 @@ def catalog(request):
                 term_filter |= models.Q(**{f'{field}__icontains': term})
             equipments = equipments.filter(term_filter)
 
-    feature_filter = (request.GET.get('feature') or '').strip().lower()
+    feature_filter = (params.get('feature') or '').strip().lower()
     feature_queries = {
         '3d': (
             models.Q(model_3d_file__iendswith='.glb')
@@ -389,7 +390,7 @@ def catalog(request):
         equipments = equipments.filter(feature_queries[feature_filter])
 
     # === ФИЛЬТР ПО 1-му УРОВНЮ (характер процессов) ===
-    process_level1_values = request.GET.getlist('process_level1')
+    process_level1_values = params.getlist('process_level1')
     if process_level1_values:
         process_level1 = _validated_choice_values(
             process_level1_values, Equipment.PROCESS_LEVEL1_CHOICES
@@ -401,7 +402,7 @@ def catalog(request):
         )
 
     # === ФИЛЬТР ПО 3-му УРОВНЮ (функциональный тип) ===
-    functional_type = request.GET.get('functional_type')
+    functional_type = params.get('functional_type')
     if functional_type:
         valid_types = dict(Equipment.FUNCTIONAL_CHOICES)
         equipments = (equipments.filter(functional_type=functional_type)
@@ -420,30 +421,30 @@ def catalog(request):
         ('status', 'statuses', 'status', Equipment.STATUS_CHOICES),
     )
     for parameter, field, legacy_field, choices in multi_filters:
-        values = request.GET.getlist(parameter)
+        values = params.getlist(parameter)
         if values and any(values):
             equipments = _catalog_multi_filter(equipments, values, field, legacy_field, choices)
 
     for parameter, feature in (
         ('has_stirrer', 'stirrer'), ('has_jacket', 'jacket'), ('has_coil', 'coil'),
     ):
-        if request.GET.get(parameter, '').lower() in {'true', '1', 'on'}:
+        if params.get(parameter, '').lower() in {'true', '1', 'on'}:
             equipments = equipments.filter(
                 models.Q(construction_features__regex=rf'(^|,)\s*{feature}\s*(,|$)')
                 | models.Q(construction_features='', **{parameter: True})
             )
-    if request.GET.get('vacuum', '').lower() in {'true', '1', 'on'}:
+    if params.get('vacuum', '').lower() in {'true', '1', 'on'}:
         equipments = equipments.filter(conditions__regex=r'(^|,)\s*vacuum\s*(,|$)')
 
     # === СОРТИРОВКА ===
-    sort = request.GET.get('sort')
+    sort = params.get('sort')
     equipments = equipments.order_by(sort if sort in {'name', '-name'} else 'name', 'pk')
 
     # === ПАГИНАЦИЯ ===
     paginator = Paginator(equipments, 12)
     page_number = request.GET.get('page')
     page_obj = paginator.get_page(page_number)
-    query_params = _catalog_query_params(request.GET)
+    query_params = params
 
     context = {
         'page_obj': page_obj,
@@ -452,13 +453,13 @@ def catalog(request):
         'catalog_preserved_params': [(key, value) for key, values in query_params.lists()
                                      if key != 'q' for value in values],
         'search_query': search_query,
-        'catalog_filter_groups': _catalog_filter_groups(request.GET),
-        'catalog_sort_options': _catalog_sort_options(request.GET),
+        'catalog_filter_groups': _catalog_filter_groups(params),
+        'catalog_sort_options': _catalog_sort_options(params),
         'catalog_sort': sort if sort in {'name', '-name'} else 'name',
         'feature_flags': (('has_stirrer', 'С мешалкой'), ('has_jacket', 'С рубашкой'),
                           ('has_coil', 'Со змеевиком'), ('vacuum', 'Вакуум')),
         'selected_flags': [name for name in ('has_stirrer', 'has_jacket', 'has_coil', 'vacuum')
-                           if request.GET.get(name, '').lower() in {'true', '1', 'on'}],
+                           if params.get(name, '').lower() in {'true', '1', 'on'}],
     }
     return render(request, 'core/catalog.html', context)
 
