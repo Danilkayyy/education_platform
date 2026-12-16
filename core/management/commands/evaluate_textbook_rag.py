@@ -159,6 +159,7 @@ class Command(BaseCommand):
             "reranker_revision": config["revision"],
             "candidate_limit": config["candidate_limit"],
             "candidate_pool": config["candidate_pool"],
+            "candidate_policy": config["candidate_policy"],
             "reranker_weight": config["weight"],
             "max_length": config["max_length"],
             "cpu_threads": config["cpu_threads"],

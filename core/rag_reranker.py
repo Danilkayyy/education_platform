@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_MODEL = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 _DEFAULT_REVISION = "1427fd652930e4ba29e8149678df786c240d8825"
+CANDIDATE_POLICY = "first-hybrid-ranked-chunk-per-page"
 _MODEL = None
 _MODEL_LOCK = threading.Lock()
 _PREDICT_LOCK = threading.Lock()
@@ -69,6 +70,7 @@ def reranker_config() -> Dict:
         'revision': os.environ.get('RAG_RERANKER_REVISION', _DEFAULT_REVISION).strip(),
         'candidate_limit': candidate_limit(),
         'candidate_pool': candidate_pool_limit(),
+        'candidate_policy': CANDIDATE_POLICY,
         'weight': _env_float('RAG_RERANKER_WEIGHT', 0.75, 0.0, 1.0),
         'rrf_constant': _env_int('RAG_RRF_RANK_CONSTANT', 3, 1, 100),
         'max_length': _env_int('RAG_RERANKER_MAX_LENGTH', 192, 64, 512),

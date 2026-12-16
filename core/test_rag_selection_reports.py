@@ -13,7 +13,8 @@ class RagSelectionReportTests(SimpleTestCase):
             'benchmark_sha256': 'hash', 'index_generation': 'generation', 'index_vectors': 100,
             'queries': 40, 'reranker_model': 'model', 'reranker_revision': 'revision',
             'max_length': 192, 'cpu_threads': 2, 'batch_size': 32, 'retrieval_profile': {},
-            'search_cache_enabled': False, 'reranker_used_queries': 40, 'candidate_limit': count,
+            'search_cache_enabled': False, 'reranker_used_queries': 40, 'candidate_limit': count, 'candidate_pool': 100,
+            'candidate_policy': 'first-hybrid-ranked-chunk-per-page', 'reranker_weight': .75,
             'reranked_page': {'all': {'n': 40, 'Recall@10': .85, 'MRR@10': .6, 'nDCG@10': .7}},
             'reranked_retrieval_latency_ms': {'p95': 2000},
         }
@@ -27,6 +28,17 @@ class RagSelectionReportTests(SimpleTestCase):
             second.write_text(json.dumps(other), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'different'):
                 read_points([first, second])
+
+    def test_different_candidate_pool_or_fusion_weight_is_rejected(self):
+        for field, value in (("candidate_pool", 150), ("reranker_weight", 0.5), ("candidate_policy", "all-chunks")):
+            with self.subTest(field=field), TemporaryDirectory() as directory:
+                first, second = Path(directory) / "a.json", Path(directory) / "b.json"
+                first.write_text(json.dumps(self.report(40)), encoding="utf-8")
+                other = self.report(50)
+                other[field] = value
+                second.write_text(json.dumps(other), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "different"):
+                    read_points([first, second])
 
     def test_cached_or_incomplete_runs_are_rejected(self):
         with TemporaryDirectory() as directory:

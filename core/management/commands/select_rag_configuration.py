@@ -11,7 +11,8 @@ from core.rag_optimization import SearchPoint, pareto_front, select_configuratio
 COMPARISON_FIELDS = (
     'benchmark_sha256', 'index_generation', 'index_vectors', 'queries',
     'reranker_model', 'reranker_revision', 'max_length', 'cpu_threads',
-    'batch_size', 'retrieval_profile',
+    'batch_size', 'retrieval_profile', 'candidate_pool',
+    'candidate_policy', 'reranker_weight',
 )
 
 
