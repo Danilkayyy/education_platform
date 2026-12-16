@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import patch
 
-from .rag_reranker import rerank_results
+from .rag_reranker import rerank_results, reranker_config
 
 
 class RerankResultsTests(unittest.TestCase):
@@ -24,6 +25,49 @@ class RerankResultsTests(unittest.TestCase):
         self.assertEqual(ranked[1]["text"], "best page-one chunk")
         self.assertEqual([item["_rerank_rank"] for item in ranked], [1, 2, 3])
         self.assertGreater(ranked[0]["_rrf_score"], ranked[1]["_rrf_score"])
+
+    def test_zero_weight_keeps_hybrid_page_order(self):
+        results = [
+            {"page": 1, "text": "first"},
+            {"page": 2, "text": "second"},
+            {"page": 3, "text": "third"},
+        ]
+
+        with patch.dict("os.environ", {"RAG_RERANKER_WEIGHT": "0"}):
+            ranked = rerank_results(
+                "question",
+                results,
+                predictor=lambda pairs: [0.1, 0.9, 0.3],
+                enabled=True,
+            )
+
+        self.assertEqual([item["page"] for item in ranked], [1, 2, 3])
+
+    def test_equal_fused_scores_keep_the_first_stage_tiebreak(self):
+        results = [
+            {"page": 1, "text": "first"},
+            {"page": 2, "text": "second"},
+            {"page": 3, "text": "third"},
+        ]
+
+        with patch.dict("os.environ", {"RAG_RERANKER_WEIGHT": "0.5"}):
+            ranked = rerank_results(
+                "question",
+                results,
+                predictor=lambda pairs: [0.2, 0.9, 0.1],
+                enabled=True,
+            )
+
+        self.assertEqual([item["page"] for item in ranked], [1, 2, 3])
+        self.assertEqual([item["_rerank_rank"] for item in ranked], [1, 2, 3])
+
+    def test_default_fusion_weight_matches_benchmarked_configuration(self):
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(reranker_config()["weight"], 0.75)
+
+    def test_invalid_fusion_weight_uses_safe_default(self):
+        with patch.dict("os.environ", {"RAG_RERANKER_WEIGHT": "nan"}):
+            self.assertEqual(reranker_config()["weight"], 0.75)
 
     def test_chunks_without_page_metadata_are_not_collapsed(self):
         results = [{"text": "a"}, {"text": "b"}]
