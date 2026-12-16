@@ -9,6 +9,7 @@ from core.rag_statistics import paired_bootstrap_mean_delta
 _PAGE_METRICS = ("Recall@10", "Recall@50", "Recall@100", "MRR@10", "nDCG@10")
 
 
+
 def _profile(report):
     try:
         profile = {field: report[field] for field in COMPARISON_FIELDS}
