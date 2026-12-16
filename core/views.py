@@ -370,8 +370,13 @@ def catalog(request):
             terms = [search_query]
         for term in terms:
             term_filter = models.Q()
+            normalized = term.replace('ё', 'е')
+            last_e = normalized.rfind('е')
+            yo_variant = normalized[:last_e] + 'ё' + normalized[last_e + 1:] if last_e >= 0 else normalized
+            variants = dict.fromkeys((term, normalized, yo_variant))
             for field in fields:
-                term_filter |= models.Q(**{f'{field}__icontains': term})
+                for variant in variants:
+                    term_filter |= models.Q(**{f'{field}__icontains': variant})
             equipments = equipments.filter(term_filter)
 
     feature_filter = (params.get('feature') or '').strip().lower()
