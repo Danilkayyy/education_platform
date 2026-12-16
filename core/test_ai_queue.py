@@ -70,6 +70,17 @@ class AiQueueReservationTests(SimpleTestCase):
         self.assertTrue(ai_queue.reserve_ai_slot("user-101-job-3", user_id=101))
         self.assertEqual(self.redis_client.zcard(f"{self.user_prefix}101"), 1)
 
+    def test_expired_reservations_clear_user_membership_and_mapping(self):
+        expired_at = time.time() - 1
+        self.redis_client.zadd(self.key, {"expired-job": expired_at})
+        self.redis_client.zadd(f"{self.user_prefix}101", {"expired-job": expired_at})
+        self.redis_client.hset(self.users_key, "expired-job", "101")
+
+        self.assertTrue(ai_queue.reserve_ai_slot("fresh-job", user_id=101))
+
+        self.assertIsNone(self.redis_client.hget(self.users_key, "expired-job"))
+        self.assertEqual(self.redis_client.zrange(f"{self.user_prefix}101", 0, -1), [b"fresh-job"])
+
     def test_expired_reservation_does_not_consume_capacity(self):
         self.redis_client.zadd(self.key, {"stale-job": time.time() - 1})
 

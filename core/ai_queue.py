@@ -21,6 +21,14 @@ local user_capacity = tonumber(ARGV[4])
 local ttl = tonumber(ARGV[5])
 local now = tonumber(ARGV[6])
 local user_key = ARGV[7] .. user_id
+local expired_jobs = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now)
+for _, expired_job in ipairs(expired_jobs) do
+    local expired_user = redis.call('HGET', KEYS[2], expired_job)
+    if expired_user then
+        redis.call('ZREM', ARGV[7] .. expired_user, expired_job)
+        redis.call('HDEL', KEYS[2], expired_job)
+    end
+end
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
 if user_id ~= '' then redis.call('ZREMRANGEBYSCORE', user_key, '-inf', now) end
 if redis.call('ZSCORE', KEYS[1], job_id) then
