@@ -13,6 +13,7 @@ class RerankerConfigTests(SimpleTestCase):
             'RAG_RERANKER_CPU_THREADS': '0',
         }):
             config = reranker_config()
-        self.assertEqual(config['candidate_limit'], 50)
+        self.assertEqual(config['candidate_limit'], 40)
+        self.assertEqual(config['candidate_pool'], 100)
         self.assertEqual(config['max_length'], 512)
         self.assertEqual(config['cpu_threads'], 1)

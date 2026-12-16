@@ -23,7 +23,7 @@ from .rag_text import truncate_context
 from .rag_index import resolve_index
 from .rag_navigation import requested_toc_reference
 from .rag_retrieval import BM25Index, document_key
-from .rag_reranker import candidate_limit, rerank_results, reranker_config
+from .rag_reranker import candidate_limit, candidate_pool_limit, rerank_results, reranker_config
 from .textbook_embeddings import _clean_text, _get_embeddings
 from .qwen_client import (
     QWEN_API_KEY,
@@ -75,7 +75,7 @@ _PAGE_REFERENCE = re.compile(
     re.IGNORECASE,
 )
 
-_SEARCH_CACHE_VERSION = 2
+_SEARCH_CACHE_VERSION = 3
 _SEARCH_CACHE_TTL_SECONDS = 90
 
 
@@ -366,7 +366,7 @@ class AIChatService:
             result["_rrf_score"] += weight / (RRF_RANK_CONSTANT + rank)
 
         try:
-            pool_size = max(k * 5, AI_CONTEXT_MAX_RESULTS, candidate_limit())
+            pool_size = max(k * 5, AI_CONTEXT_MAX_RESULTS, candidate_pool_limit())
             degraded = False
             for variant in self._query_variants(query):
                 if self.db:

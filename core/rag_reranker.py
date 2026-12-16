@@ -37,8 +37,29 @@ def _env_float(name: str, default: float, minimum: float, maximum: float) -> flo
 
 
 def candidate_limit() -> int:
-    """Return the configured maximum number of cross-encoder candidates."""
-    return _env_int("RAG_RERANKER_CANDIDATES", 50, 10, 100)
+    """Return the maximum number of distinct pages scored by the cross-encoder."""
+    return _env_int("RAG_RERANKER_CANDIDATES", 40, 10, 100)
+
+
+def candidate_pool_limit() -> int:
+    """Return the first-stage chunk pool used to fill distinct-page candidates."""
+    limit = candidate_limit()
+    return _env_int("RAG_RERANKER_CANDIDATE_POOL", max(100, limit), limit, 200)
+
+
+def _unique_page_candidates(results: Sequence[Dict], limit: int) -> List[Dict]:
+    """Keep the best hybrid-ranked chunk from each page up to the reranker limit."""
+    selected = []
+    seen = set()
+    for index, result in enumerate(results):
+        key = _page_key(result, index)
+        if key in seen:
+            continue
+        seen.add(key)
+        selected.append(result)
+        if len(selected) >= limit:
+            break
+    return selected
 
 
 def reranker_config() -> Dict:
@@ -47,6 +68,7 @@ def reranker_config() -> Dict:
         'model': os.environ.get('RAG_RERANKER_MODEL', _DEFAULT_MODEL).strip(),
         'revision': os.environ.get('RAG_RERANKER_REVISION', _DEFAULT_REVISION).strip(),
         'candidate_limit': candidate_limit(),
+        'candidate_pool': candidate_pool_limit(),
         'weight': _env_float('RAG_RERANKER_WEIGHT', 0.75, 0.0, 1.0),
         'rrf_constant': _env_int('RAG_RRF_RANK_CONSTANT', 3, 1, 100),
         'max_length': _env_int('RAG_RERANKER_MAX_LENGTH', 192, 64, 512),
@@ -160,7 +182,7 @@ def rerank_results(
     predictor: Optional[Callable[[List], Sequence[float]]] = None,
     enabled: Optional[bool] = None,
 ) -> List[Dict]:
-    """Rerank the first-stage candidates and keep the best chunk per page.
+    """Rerank page-diverse candidates and return one result per page.
 
     The optional predictor is only used by deterministic unit tests. Production
     loads one CPU cross-encoder lazily in the dedicated AI worker.
@@ -169,7 +191,10 @@ def rerank_results(
         return results
 
     config = reranker_config()
-    candidates = results[:config["candidate_limit"]]
+    candidates = _unique_page_candidates(
+        results[:config["candidate_pool"]],
+        config["candidate_limit"],
+    )
     if len(candidates) < 2:
         return results
 

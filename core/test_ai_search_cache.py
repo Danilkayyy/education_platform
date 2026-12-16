@@ -77,7 +77,10 @@ class TextbookSearchCacheTests(SimpleTestCase):
         ]
         self.service._similarity_search.return_value = documents
         with (
-            patch.dict(os.environ, {"RAG_RERANKER_CANDIDATES": "75"}),
+            patch.dict(os.environ, {
+                "RAG_RERANKER_CANDIDATES": "75",
+                "RAG_RERANKER_CANDIDATE_POOL": "75",
+            }),
             patch("core.ai_chat.rerank_results", side_effect=lambda query, rows: rows) as rerank,
         ):
             self.service._search("pool size test", k=10)
