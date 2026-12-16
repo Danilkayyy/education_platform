@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import math
 import os
 import re
 import threading
@@ -33,11 +34,32 @@ from .qwen_client import (
 
 logger = logging.getLogger(__name__)
 
-# These values were selected on the fixed 40-question textbook benchmark.
-RRF_RANK_CONSTANT = 3
-AI_LEXICAL_RRF_WEIGHT = 0.75
-AI_DENSE_SEARCH_CANDIDATES = 50
-AI_LEXICAL_SEARCH_CANDIDATES = 50
+def _read_search_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    try:
+        value = int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        logger.warning('Invalid %s; using %s', name, default)
+        return default
+    return min(maximum, max(minimum, value))
+
+
+def _read_search_weight(name: str, default: float, minimum: float, maximum: float) -> float:
+    try:
+        value = float(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        logger.warning('Invalid %s; using %s', name, default)
+        return default
+    if not math.isfinite(value):
+        logger.warning('Non-finite %s; using %s', name, default)
+        return default
+    return min(maximum, max(minimum, value))
+
+
+# Defaults are benchmarked; environment overrides support reproducible tuning.
+RRF_RANK_CONSTANT = _read_search_int('RAG_RRF_RANK_CONSTANT', 3, 1, 100)
+AI_LEXICAL_RRF_WEIGHT = _read_search_weight('RAG_LEXICAL_RRF_WEIGHT', 0.75, 0.0, 2.0)
+AI_DENSE_SEARCH_CANDIDATES = _read_search_int('RAG_DENSE_SEARCH_CANDIDATES', 50, 10, 200)
+AI_LEXICAL_SEARCH_CANDIDATES = _read_search_int('RAG_LEXICAL_SEARCH_CANDIDATES', 50, 10, 200)
 AI_CONTEXT_MAX_RESULTS = 7
 AI_CONTEXT_MAX_CHARS = 8000
 AI_CONTEXT_RESULT_MAX_CHARS = 1000

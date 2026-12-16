@@ -1,6 +1,10 @@
 # Retrieval configuration selection
 
 Run the fixed benchmark without the search cache for each candidate count.
+The dense and lexical pool sizes, lexical RRF weight, and RRF rank constant are
+read from `RAG_DENSE_SEARCH_CANDIDATES`, `RAG_LEXICAL_SEARCH_CANDIDATES`,
+`RAG_LEXICAL_RRF_WEIGHT`, and `RAG_RRF_RANK_CONSTANT`. Keep them unchanged during
+a K sweep; the report records their effective values for reproducibility.
 The AI worker and index must already be available. Run this manually on the
 server when load permits. Each run executes all 40 queries.
 
