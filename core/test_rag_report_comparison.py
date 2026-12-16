@@ -31,16 +31,18 @@ class RagReportComparisonTests(SimpleTestCase):
             "query_diagnostics": [
                 {"index": 1, "query": "q1", "target": {"page": 11},
                  "baseline": {"page_rank": 0, "section_rank": 3},
-                 "reranked": {"page_rank": 0, "section_rank": 2}},
+                 "reranked": {"page_rank": 0, "section_rank": 2}, "latency_ms": 1000},
                 {"index": 2, "query": "q2", "target": {"page": 22},
                  "baseline": {"page_rank": 5, "section_rank": 5},
-                 "reranked": {"page_rank": 5, "section_rank": 4}},
+                 "reranked": {"page_rank": 5, "section_rank": 4}, "latency_ms": 2000},
             ],
         }
         candidate = deepcopy(reference)
         candidate["candidate_limit"] = 50
         candidate["reranked_retrieval_latency_ms"] = {"p95": 1800}
         candidate["query_diagnostics"][0]["reranked"]["page_rank"] = 40
+        for row in candidate["query_diagnostics"]:
+            row["latency_ms"] += 800
         return reference, candidate
 
     def test_comparison_bootstraps_paired_queries_and_reports_latency(self):
@@ -51,6 +53,10 @@ class RagReportComparisonTests(SimpleTestCase):
         self.assertEqual(recall["ci_low"], 0.0)
         self.assertEqual(recall["ci_high"], 1.0)
         self.assertEqual(result["latency_ms"]["delta_p95"], 800)
+        interval = result["latency_ms"]["paired_p95_bootstrap"]
+        self.assertEqual(interval["delta"], 800)
+        self.assertEqual(interval["ci_low"], 800)
+        self.assertEqual(interval["ci_high"], 800)
         self.assertEqual(result["delta_convention"], "candidate minus reference")
 
     def test_rejects_mismatched_labels_or_profiles(self):

@@ -3,7 +3,9 @@
 import math
 
 from core.management.commands.select_rag_configuration import COMPARISON_FIELDS
-from core.rag_statistics import paired_bootstrap_mean_delta
+from core.rag_statistics import (
+    paired_bootstrap_mean_delta, paired_bootstrap_quantile_delta,
+)
 
 
 _PAGE_METRICS = ("Recall@10", "Recall@50", "Recall@100", "MRR@10", "nDCG@10")
@@ -94,6 +96,38 @@ def compare_rag_reports(reference, candidate, *, samples=20_000, confidence=0.95
             key: round(value, 6) if isinstance(value, float) else value
             for key, value in interval.items()
         }
+    latency = {
+        "reference_p95": reference["reranked_retrieval_latency_ms"]["p95"],
+        "candidate_p95": candidate["reranked_retrieval_latency_ms"]["p95"],
+        "delta_p95": round(
+            candidate["reranked_retrieval_latency_ms"]["p95"]
+            - reference["reranked_retrieval_latency_ms"]["p95"], 1
+        ),
+    }
+    diagnostics = (
+        reference["query_diagnostics"], candidate["query_diagnostics"]
+    )
+    has_query_latency = any(
+        "latency_ms" in row
+        for report_rows in diagnostics
+        for row in report_rows
+    )
+    if has_query_latency:
+        if not all("latency_ms" in row for report_rows in diagnostics for row in report_rows):
+            raise ValueError("Per-query latency samples are incomplete")
+        interval = paired_bootstrap_quantile_delta(
+            [row["latency_ms"] for row in diagnostics[0]],
+            [row["latency_ms"] for row in diagnostics[1]],
+            quantile=0.95,
+            samples=samples,
+            confidence=confidence,
+            seed=seed + len(metrics),
+        )
+        latency["paired_p95_bootstrap"] = {
+            key: round(value, 3) if isinstance(value, float) else value
+            for key, value in interval.items()
+        }
+
     return {
         "reference_candidate_limit": reference["candidate_limit"],
         "candidate_limit": candidate["candidate_limit"],
@@ -102,12 +136,5 @@ def compare_rag_reports(reference, candidate, *, samples=20_000, confidence=0.95
         "confidence": confidence,
         "delta_convention": "candidate minus reference",
         "metrics": metrics,
-        "latency_ms": {
-            "reference_p95": reference["reranked_retrieval_latency_ms"]["p95"],
-            "candidate_p95": candidate["reranked_retrieval_latency_ms"]["p95"],
-            "delta_p95": round(
-                candidate["reranked_retrieval_latency_ms"]["p95"]
-                - reference["reranked_retrieval_latency_ms"]["p95"], 1
-            ),
-        },
+        "latency_ms": latency,
     }
