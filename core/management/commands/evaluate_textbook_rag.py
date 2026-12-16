@@ -13,7 +13,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from core.ai_chat import (AIChatService, AI_DENSE_SEARCH_CANDIDATES, AI_LEXICAL_SEARCH_CANDIDATES,
                           AI_LEXICAL_RRF_WEIGHT, RRF_RANK_CONSTANT)
-from core.rag_reranker import reranker_config
+from core.rag_reranker import rerank_results, reranker_config
 from core.rag_reports import write_report
 
 
@@ -62,8 +62,8 @@ def _top_hits(results):
     ]
 
 
-def _query_diagnostic(index, item, baseline, reranked):
-    return {
+def _query_diagnostic(index, item, baseline, reranked, latency_ms=None):
+    detail = {
         "index": index,
         "query": item["query"],
         "target": {"page": item["gold_page"], "section": item["section"]},
@@ -78,6 +78,16 @@ def _query_diagnostic(index, item, baseline, reranked):
             "top_hits": _top_hits(reranked),
         },
     }
+    if latency_ms is not None:
+        detail["latency_ms"] = round(latency_ms, 1)
+    return detail
+
+
+def _rerank_query(service, query, candidates, *, use_cache):
+    """Use the production cache path or rerank an already retrieved pool once."""
+    if use_cache:
+        return service._search(query, k=10, use_cache=True)
+    return rerank_results(query, candidates)
 
 
 class Command(BaseCommand):
@@ -122,19 +132,29 @@ class Command(BaseCommand):
         try:
             os.environ["RAG_RERANKER_ENABLED"] = "0"
             for index, item in enumerate(questions, start=1):
+                retrieval_started = time.perf_counter()
                 baseline = service._search(item["query"], k=10, use_cache=options["use_cache"])
+                retrieval_ms = (time.perf_counter() - retrieval_started) * 1000
                 baseline_page.append(_rank(baseline, "page", item["gold_page"]))
                 baseline_section.append(_rank(baseline, "section", item["section"]))
 
                 os.environ["RAG_RERANKER_ENABLED"] = "1"
                 started = time.perf_counter()
-                reranked = service._search(item["query"], k=10, use_cache=options["use_cache"])
-                latency_ms.append((time.perf_counter() - started) * 1000)
+                reranked = _rerank_query(
+                    service, item["query"], baseline, use_cache=options["use_cache"]
+                )
+                rerank_or_cache_ms = (time.perf_counter() - started) * 1000
+                latency_ms.append(
+                    rerank_or_cache_ms if options["use_cache"]
+                    else retrieval_ms + rerank_or_cache_ms
+                )
                 reranker_used += int(any("_rerank_rank" in row for row in reranked))
                 reranked_page.append(_rank(reranked, "page", item["gold_page"]))
                 reranked_section.append(_rank(reranked, "section", item["section"]))
                 if options["include_diagnostics"]:
-                    query_diagnostics.append(_query_diagnostic(index, item, baseline, reranked))
+                    query_diagnostics.append(_query_diagnostic(
+                        index, item, baseline, reranked, latency_ms[-1]
+                    ))
                 os.environ["RAG_RERANKER_ENABLED"] = "0"
         finally:
             if original_flag is None:

@@ -52,3 +52,34 @@ class RetrievalMetricsTests(unittest.TestCase):
         data = json.loads(fixture.read_text(encoding="utf-8"))
         self.assertEqual(len(data["questions"]), 40)
         self.assertTrue(all({"query", "section", "gold_page"} <= item.keys() for item in data["questions"]))
+
+    def test_query_diagnostic_includes_latency_without_chunk_content(self):
+        item = {"query": "что такое насос?", "section": "4.1", "gold_page": 12}
+        detail = _query_diagnostic(1, item, [{"page": 12}], [{"page": 12}], 123.456)
+        self.assertEqual(detail["latency_ms"], 123.5)
+        self.assertNotIn("text", detail["baseline"]["top_hits"][0])
+
+    def test_uncached_rerank_reuses_retrieved_candidate_pool(self):
+        from unittest.mock import Mock, patch
+        from .management.commands import evaluate_textbook_rag
+
+        service = Mock()
+        candidates = [{"page": 10}]
+        expected = [{"page": 10, "_rerank_rank": 1}]
+        with patch.object(evaluate_textbook_rag, "rerank_results", return_value=expected) as rerank:
+            actual = evaluate_textbook_rag._rerank_query(
+                service, "pump", candidates, use_cache=False
+            )
+        self.assertIs(actual, expected)
+        rerank.assert_called_once_with("pump", candidates)
+        service._search.assert_not_called()
+
+    def test_cached_rerank_uses_the_production_search_cache(self):
+        from unittest.mock import Mock
+        from .management.commands.evaluate_textbook_rag import _rerank_query
+
+        service = Mock()
+        service._search.return_value = [{"page": 10, "_rerank_rank": 1}]
+        result = _rerank_query(service, "pump", [{"page": 10}], use_cache=True)
+        service._search.assert_called_once_with("pump", k=10, use_cache=True)
+        self.assertEqual(result, service._search.return_value)
