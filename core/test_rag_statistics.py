@@ -29,3 +29,27 @@ class PairedBootstrapTests(SimpleTestCase):
             paired_bootstrap_mean_delta([float("nan")], [1])
         with self.assertRaisesRegex(ValueError, "Confidence"):
             paired_bootstrap_mean_delta([1], [1], confidence=1.0)
+
+
+    def test_paired_quantile_interval_preserves_constant_shift(self):
+        from .rag_statistics import paired_bootstrap_quantile_delta
+
+        result = paired_bootstrap_quantile_delta(
+            [1, 2, 3, 4], [101, 102, 103, 104], samples=500, seed=2
+        )
+        self.assertAlmostEqual(result["delta"], 100)
+        self.assertAlmostEqual(result["ci_low"], 100)
+        self.assertAlmostEqual(result["ci_high"], 100)
+
+    def test_paired_quantile_interval_is_reproducible_and_validates_quantile(self):
+        from .rag_statistics import paired_bootstrap_quantile_delta
+
+        first = paired_bootstrap_quantile_delta(
+            [1, 2, 3, 4], [2, 3, 4, 5], samples=500, seed=9
+        )
+        second = paired_bootstrap_quantile_delta(
+            [1, 2, 3, 4], [2, 3, 4, 5], samples=500, seed=9
+        )
+        self.assertEqual(first, second)
+        with self.assertRaisesRegex(ValueError, "Quantile"):
+            paired_bootstrap_quantile_delta([1], [1], quantile=1)
