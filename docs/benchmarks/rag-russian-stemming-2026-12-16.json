@@ -1,0 +1,258 @@
+{
+  "experiment_date": "2026-12-16",
+  "baseline_commit": "20326ab",
+  "benchmark_sha256": "580f928aedad77950d002b2bc8f3e4358f2f95ebd1de25b3891f13d0a0b8da45",
+  "index_generation": "legacy",
+  "index_vectors": 1329,
+  "parameters": {
+    "dense_candidates": 50,
+    "lexical_candidates": 50,
+    "lexical_weight": 0.75,
+    "rrf_constant": 3,
+    "reranker_model": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "reranker_revision": "1427fd652930e4ba29e8149678df786c240d8825",
+    "candidate_limit": 50,
+    "max_length": 192,
+    "cpu_threads": 2,
+    "batch_size": 32,
+    "search_cache_enabled": false
+  },
+  "baseline_without_russian_stemming": {
+    "benchmark_version": 1,
+    "benchmark_sha256": "580f928aedad77950d002b2bc8f3e4358f2f95ebd1de25b3891f13d0a0b8da45",
+    "index_generation": "legacy",
+    "retrieval_profile": {
+      "dense_candidates": 50,
+      "lexical_candidates": 50,
+      "lexical_weight": 0.75,
+      "rrf_constant": 3
+    },
+    "gold_definition": "TOC-start-page proxy: one target page per question, taken from the start page of its PDF contents section; these are not manually judged supporting-page labels.",
+    "queries": 40,
+    "search_cache_enabled": false,
+    "holdout_indices": [
+      0,
+      4,
+      8,
+      12,
+      16,
+      20,
+      24,
+      28,
+      32,
+      36
+    ],
+    "index_vectors": 1329,
+    "reranker_model": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "reranker_revision": "1427fd652930e4ba29e8149678df786c240d8825",
+    "candidate_limit": 50,
+    "max_length": 192,
+    "cpu_threads": 2,
+    "batch_size": 32,
+    "reranker_used_queries": 40,
+    "baseline_page": {
+      "all": {
+        "Recall@10": 0.675,
+        "MRR@10": 0.4022,
+        "nDCG@10": 0.4669,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.6333,
+        "MRR@10": 0.3426,
+        "nDCG@10": 0.4114,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.581,
+        "nDCG@10": 0.6333,
+        "n": 10
+      }
+    },
+    "reranked_page": {
+      "all": {
+        "Recall@10": 0.825,
+        "MRR@10": 0.526,
+        "nDCG@10": 0.5963,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.5143,
+        "nDCG@10": 0.5811,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.9,
+        "MRR@10": 0.5611,
+        "nDCG@10": 0.6419,
+        "n": 10
+      }
+    },
+    "baseline_section": {
+      "all": {
+        "Recall@10": 0.95,
+        "MRR@10": 0.7917,
+        "nDCG@10": 0.8321,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.9667,
+        "MRR@10": 0.8167,
+        "nDCG@10": 0.8552,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.9,
+        "MRR@10": 0.7167,
+        "nDCG@10": 0.7631,
+        "n": 10
+      }
+    },
+    "reranked_section": {
+      "all": {
+        "Recall@10": 0.95,
+        "MRR@10": 0.8042,
+        "nDCG@10": 0.841,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.9667,
+        "MRR@10": 0.8222,
+        "nDCG@10": 0.8583,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.9,
+        "MRR@10": 0.75,
+        "nDCG@10": 0.7893,
+        "n": 10
+      }
+    },
+    "reranked_retrieval_latency_ms": {
+      "p50": 3443.4,
+      "p95": 3656.7,
+      "mean": 3516.1
+    }
+  },
+  "russian_stemming_enabled": {
+    "benchmark_version": 1,
+    "benchmark_sha256": "580f928aedad77950d002b2bc8f3e4358f2f95ebd1de25b3891f13d0a0b8da45",
+    "index_generation": "legacy",
+    "retrieval_profile": {
+      "dense_candidates": 50,
+      "lexical_candidates": 50,
+      "lexical_weight": 0.75,
+      "rrf_constant": 3
+    },
+    "gold_definition": "TOC-start-page proxy: one target page per question, taken from the start page of its PDF contents section; these are not manually judged supporting-page labels.",
+    "queries": 40,
+    "search_cache_enabled": false,
+    "holdout_indices": [
+      0,
+      4,
+      8,
+      12,
+      16,
+      20,
+      24,
+      28,
+      32,
+      36
+    ],
+    "index_vectors": 1329,
+    "reranker_model": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+    "reranker_revision": "1427fd652930e4ba29e8149678df786c240d8825",
+    "candidate_limit": 50,
+    "max_length": 192,
+    "cpu_threads": 2,
+    "batch_size": 32,
+    "reranker_used_queries": 40,
+    "baseline_page": {
+      "all": {
+        "Recall@10": 0.8,
+        "MRR@10": 0.4576,
+        "nDCG@10": 0.5368,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.7667,
+        "MRR@10": 0.4046,
+        "nDCG@10": 0.4872,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 0.9,
+        "MRR@10": 0.6167,
+        "nDCG@10": 0.6856,
+        "n": 10
+      }
+    },
+    "reranked_page": {
+      "all": {
+        "Recall@10": 0.825,
+        "MRR@10": 0.5395,
+        "nDCG@10": 0.6082,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.7667,
+        "MRR@10": 0.5192,
+        "nDCG@10": 0.579,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 1.0,
+        "MRR@10": 0.6004,
+        "nDCG@10": 0.6958,
+        "n": 10
+      }
+    },
+    "baseline_section": {
+      "all": {
+        "Recall@10": 1.0,
+        "MRR@10": 0.8182,
+        "nDCG@10": 0.8637,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 1.0,
+        "MRR@10": 0.8381,
+        "nDCG@10": 0.8786,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 1.0,
+        "MRR@10": 0.7583,
+        "nDCG@10": 0.8193,
+        "n": 10
+      }
+    },
+    "reranked_section": {
+      "all": {
+        "Recall@10": 0.975,
+        "MRR@10": 0.8104,
+        "nDCG@10": 0.8518,
+        "n": 40
+      },
+      "dev": {
+        "Recall@10": 0.9667,
+        "MRR@10": 0.8194,
+        "nDCG@10": 0.856,
+        "n": 30
+      },
+      "holdout": {
+        "Recall@10": 1.0,
+        "MRR@10": 0.7833,
+        "nDCG@10": 0.8393,
+        "n": 10
+      }
+    },
+    "reranked_retrieval_latency_ms": {
+      "p50": 3501.1,
+      "p95": 3835.8,
+      "mean": 3594.1
+    }
+  }
+}
