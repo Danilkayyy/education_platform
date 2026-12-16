@@ -55,7 +55,7 @@ class TextbookAssistantTests(TestCase):
         job = AIJob.objects.get(pk=response.json()["job_id"])
         self.assertEqual(job.user, self.reader)
         self.assertEqual(job.status, AIJob.Status.QUEUED)
-        reserve.assert_called_once_with(str(job.pk))
+        reserve.assert_called_once_with(str(job.pk), user_id=self.reader.pk)
         dispatch.assert_called_once_with(str(job.pk))
 
     def test_retry_reuses_the_existing_job_for_the_same_request_key(self):

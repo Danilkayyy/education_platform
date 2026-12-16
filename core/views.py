@@ -71,7 +71,7 @@ def _admit_ai_job(user_id, question, request_key, fingerprint):
                 )
             if not created:
                 return job, False
-            if not reserve_ai_slot(str(job.pk)):
+            if not reserve_ai_slot(str(job.pk), user_id=user_id):
                 # Concurrent retries must never observe a rejected job.
                 transaction.set_rollback(True)
                 return None, False

@@ -11,7 +11,7 @@ from django.test import SimpleTestCase, override_settings
 from . import ai_queue
 
 
-@override_settings(AI_MAX_PENDING_JOBS=2, AI_QUEUE_RESERVATION_TTL=30)
+@override_settings(AI_MAX_PENDING_JOBS=2, AI_MAX_PENDING_JOBS_PER_USER=1, AI_QUEUE_RESERVATION_TTL=30)
 class AiQueueReservationTests(SimpleTestCase):
     @classmethod
     def setUpClass(cls):
@@ -28,14 +28,23 @@ class AiQueueReservationTests(SimpleTestCase):
 
     def setUp(self):
         self.key = f"test:digital-textbook:ai:{uuid4()}"
-        self.redis_client.delete(self.key)
+        self.users_key = f"{self.key}:users"
+        self.user_prefix = f"{self.key}:user:"
+        self.redis_client.delete(self.key, self.users_key)
         self.client_patch = patch("core.ai_queue._client", return_value=self.redis_client)
         self.key_patch = patch("core.ai_queue._RESERVATIONS_KEY", self.key)
+        self.users_patch = patch("core.ai_queue._RESERVATION_USERS_KEY", self.users_key)
+        self.prefix_patch = patch("core.ai_queue._USER_RESERVATIONS_PREFIX", self.user_prefix)
         self.client_patch.start()
         self.key_patch.start()
+        self.users_patch.start()
+        self.prefix_patch.start()
+        self.addCleanup(self.prefix_patch.stop)
+        self.addCleanup(self.users_patch.stop)
         self.addCleanup(self.key_patch.stop)
         self.addCleanup(self.client_patch.stop)
-        self.addCleanup(self.redis_client.delete, self.key)
+        self.addCleanup(self.redis_client.delete, self.key, self.users_key,
+                        f"{self.user_prefix}101", f"{self.user_prefix}202")
 
     def test_capacity_is_enforced_and_retrying_the_same_job_is_idempotent(self):
         self.assertTrue(ai_queue.reserve_ai_slot("job-1"))
@@ -52,6 +61,14 @@ class AiQueueReservationTests(SimpleTestCase):
 
         self.assertEqual(self.redis_client.zcard(self.key), 1)
         self.assertTrue(ai_queue.reserve_ai_slot("job-3"))
+
+    def test_per_user_limit_is_atomic_and_releasing_the_job_frees_user_capacity(self):
+        self.assertTrue(ai_queue.reserve_ai_slot("user-101-job-1", user_id=101))
+        self.assertFalse(ai_queue.reserve_ai_slot("user-101-job-2", user_id=101))
+        self.assertTrue(ai_queue.reserve_ai_slot("user-202-job-1", user_id=202))
+        ai_queue.release_ai_slot("user-101-job-1")
+        self.assertTrue(ai_queue.reserve_ai_slot("user-101-job-3", user_id=101))
+        self.assertEqual(self.redis_client.zcard(f"{self.user_prefix}101"), 1)
 
     def test_expired_reservation_does_not_consume_capacity(self):
         self.redis_client.zadd(self.key, {"stale-job": time.time() - 1})

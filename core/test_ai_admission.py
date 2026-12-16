@@ -23,7 +23,7 @@ class AiAdmissionConcurrencyTests(TransactionTestCase):
         second_started = Event()
         key = uuid4()
 
-        def reserve(_job_id):
+        def reserve(_job_id, user_id=None):
             entered.set()
             if not proceed.wait(10):
                 raise TimeoutError("Test did not release reservation")
