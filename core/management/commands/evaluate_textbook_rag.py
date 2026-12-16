@@ -31,18 +31,27 @@ def _rank(results, field, target):
 
 
 def _metrics(ranks):
+    """Report page recall at candidate-pool cutoffs and ranking quality at 10."""
+    cutoffs = (10, 50, 100)
     if not ranks:
-        return {"Recall@10": 0.0, "MRR@10": 0.0, "nDCG@10": 0.0, "n": 0}
+        return {**{f"Recall@{cutoff}": 0.0 for cutoff in cutoffs},
+                "MRR@10": 0.0, "nDCG@10": 0.0, "n": 0}
     n = len(ranks)
-    return {
-        "Recall@10": round(sum(0 < rank <= 10 for rank in ranks) / n, 4),
+    result = {
+        f"Recall@{cutoff}": round(
+            sum(0 < rank <= cutoff for rank in ranks) / n, 4
+        )
+        for cutoff in cutoffs
+    }
+    result.update({
         "MRR@10": round(sum(1 / rank for rank in ranks if 0 < rank <= 10) / n, 4),
         "nDCG@10": round(
             sum(1 / math.log2(rank + 1) for rank in ranks if 0 < rank <= 10) / n,
             4,
         ),
         "n": n,
-    }
+    })
+    return result
 
 
 def _top_hits(results):
