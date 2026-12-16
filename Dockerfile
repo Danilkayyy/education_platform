@@ -22,6 +22,10 @@ RUN python -m pip install --no-deps --timeout 90 --retries 3 --index-url https:/
     && python -m pip install --timeout 90 --retries 3 torch==2.10.0 -r requirements.txt \
     && python -m pip check
 
+COPY requirements-rag.txt ./requirements-rag.txt
+RUN python -m pip install --timeout 90 --retries 3 --no-deps -r requirements-rag.txt \
+    && python -m pip check
+
 COPY --chown=app:app . .
 RUN mkdir -p /app/staticfiles /app/media /app/private-cache /app/core/chroma_db /home/app/.cache \
     && chown -R app:app /app/staticfiles /app/media /app/private-cache /app/core/chroma_db /home/app/.cache

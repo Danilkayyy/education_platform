@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
 
-from .rag_retrieval import BM25Index, document_key
+from .rag_retrieval import BM25Index, _tokens, document_key
 
 try:
     from .textbook_embeddings import E5Embeddings
@@ -56,6 +56,25 @@ class BM25IndexTests(unittest.TestCase):
 
         self.assertEqual(result[0]["metadata"]["page"], 12)
         self.assertIn("12.2.003-91", result[0]["text"])
+
+    def test_russian_inflections_match_in_the_lexical_index(self):
+        index = BM25Index([
+            {"text": "Обечайка корпуса аппарата изготовлена из стали.",
+             "metadata": {"page": 21}},
+            {"text": "Насос перемещает жидкость по трубопроводу.",
+             "metadata": {"page": 22}},
+        ])
+
+        result = index.search("обечайки аппарата", k=1)
+
+        self.assertEqual(result[0]["metadata"]["page"], 21)
+
+    def test_engineering_designations_keep_their_exact_tokens(self):
+        tokens = _tokens("Сталь 08Х18Н10Т по ГОСТ 12.2.003-91")
+
+        self.assertIn("08х18н10т", tokens)
+        self.assertIn("12.2.003-91", tokens)
+        self.assertIn("12.2.003", tokens)
 
     def test_heading_metadata_is_searchable(self):
         index = BM25Index(

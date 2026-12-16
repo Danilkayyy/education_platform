@@ -25,7 +25,7 @@ services:
     restart: "no"
 
   tests:
-    image: digital-textbook:server
+    image: ${DIGITAL_TEXTBOOK_TEST_IMAGE:-digital-textbook:server}
     volumes:
       - ./backend:/app/backend:ro
       - ./core:/app/core:ro

@@ -92,6 +92,7 @@ python -m venv .venv
 python -m pip install --upgrade pip
 pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
+pip install -r requirements-rag.txt  # русская нормализация BM25
 ```
 
 Первое скачивание PyTorch и модели эмбеддингов может занять время и потребовать несколько гигабайт свободного места.
