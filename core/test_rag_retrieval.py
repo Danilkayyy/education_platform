@@ -10,6 +10,16 @@ except ImportError:
 
 
 class BM25IndexTests(unittest.TestCase):
+    def test_invalid_bm25_parameters_are_rejected(self):
+        for k1 in (0, -1, float('nan'), float('inf'), True):
+            with self.subTest(k1=k1), self.assertRaises(ValueError):
+                BM25Index([], k1=k1)
+        for b in (-0.1, 1.1, float('nan'), float('inf'), True):
+            with self.subTest(b=b), self.assertRaises(ValueError):
+                BM25Index([], b=b)
+        self.assertEqual(BM25Index([], b=0).b, 0.0)
+        self.assertEqual(BM25Index([], b=1).b, 1.0)
+
     def test_exact_equipment_terms_rank_the_matching_chunk_first(self):
         index = BM25Index(
             [

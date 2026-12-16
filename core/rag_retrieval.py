@@ -55,8 +55,12 @@ class BM25Index:
     """In-memory BM25 index sized for the textbook corpus (a few thousand chunks)."""
 
     def __init__(self, documents: Iterable[Dict], k1: float = 1.5, b: float = 0.75):
-        self.k1 = k1
-        self.b = b
+        if isinstance(k1, bool) or not isinstance(k1, (int, float)) or not math.isfinite(k1) or k1 <= 0:
+            raise ValueError('BM25 k1 must be a finite positive number')
+        if isinstance(b, bool) or not isinstance(b, (int, float)) or not math.isfinite(b) or not 0 <= b <= 1:
+            raise ValueError('BM25 b must be finite and between zero and one')
+        self.k1 = float(k1)
+        self.b = float(b)
         self.documents = {}
         self.postings = defaultdict(list)
         self.document_frequencies = Counter()
