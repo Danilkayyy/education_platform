@@ -1,0 +1,805 @@
+{
+  "date": "2026-12-16",
+  "benchmark_version": 1,
+  "benchmark_sha256": "580f928aedad77950d002b2bc8f3e4358f2f95ebd1de25b3891f13d0a0b8da45",
+  "index_generation": "legacy",
+  "index_vectors": 1329,
+  "queries": 40,
+  "search_cache_enabled": false,
+  "reranker_model": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+  "reranker_revision": "1427fd652930e4ba29e8149678df786c240d8825",
+  "reranker_weight": 0.75,
+  "candidate_pool": 100,
+  "dense_candidates": 50,
+  "lexical_candidates": 50,
+  "lexical_weight": 0.75,
+  "rrf_rank_constant": 3,
+  "constraints": {
+    "page_recall_at_10_minimum": 0.8,
+    "retrieval_p95_ms_strictly_less_than": 4000
+  },
+  "variants": [
+    {
+      "cross_encoder_candidates": 40,
+      "page_metrics": {
+        "all": {
+          "Recall@10": 0.875,
+          "MRR@10": 0.5395,
+          "nDCG@10": 0.6199,
+          "n": 40
+        },
+        "dev": {
+          "Recall@10": 0.8667,
+          "MRR@10": 0.5221,
+          "nDCG@10": 0.6039,
+          "n": 30
+        },
+        "holdout": {
+          "Recall@10": 0.9,
+          "MRR@10": 0.5917,
+          "nDCG@10": 0.668,
+          "n": 10
+        }
+      },
+      "section_metrics": {
+        "all": {
+          "Recall@10": 0.975,
+          "MRR@10": 0.8438,
+          "nDCG@10": 0.8771,
+          "n": 40
+        },
+        "dev": {
+          "Recall@10": 0.9667,
+          "MRR@10": 0.8472,
+          "nDCG@10": 0.8774,
+          "n": 30
+        },
+        "holdout": {
+          "Recall@10": 1.0,
+          "MRR@10": 0.8333,
+          "nDCG@10": 0.8762,
+          "n": 10
+        }
+      },
+      "latency_ms": {
+        "p50": 2718.6,
+        "p95": 2872.4,
+        "mean": 2805.4
+      },
+      "queries": [
+        {
+          "index": 1,
+          "query": "По каким признакам оборудование химических производств делят на группы?",
+          "target_page": 5,
+          "target_section": "1.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 2,
+          "query": "Какие требования предъявляют к машинам и аппаратам химического производства?",
+          "target_page": 7,
+          "target_section": "1.2",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 3,
+          "query": "Какие нормативные документы учитывают при проектировании химического оборудования?",
+          "target_page": 10,
+          "target_section": "1.3",
+          "page_rank": 2,
+          "section_rank": 2
+        },
+        {
+          "index": 4,
+          "query": "Какими приемами конструктор разрабатывает оборудование?",
+          "target_page": 13,
+          "target_section": "1.4",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 5,
+          "query": "Как подобрать металл или сплав для изготовления корпуса аппарата?",
+          "target_page": 17,
+          "target_section": "1.5",
+          "page_rank": 20,
+          "section_rank": 1
+        },
+        {
+          "index": 6,
+          "query": "Для чего нужны станина, корпус и рама в конструкции машины?",
+          "target_page": 35,
+          "target_section": "2.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 7,
+          "query": "Как рассчитывают тонкостенную цилиндрическую оболочку аппарата под давлением?",
+          "target_page": 42,
+          "target_section": "2.2",
+          "page_rank": 19,
+          "section_rank": 4
+        },
+        {
+          "index": 8,
+          "query": "Какие виды сварных днищ и крышек применяют в аппаратах?",
+          "target_page": 59,
+          "target_section": "2.3",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 9,
+          "query": "Как устроены штуцера, люки и съемные крышки?",
+          "target_page": 72,
+          "target_section": "2.4",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 10,
+          "query": "Какие элементы обеспечивают герметичность неподвижного разъемного соединения?",
+          "target_page": 82,
+          "target_section": "2.5",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 11,
+          "query": "Как выбирают опоры аппарата и места для его строповки?",
+          "target_page": 128,
+          "target_section": "2.6",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 12,
+          "query": "Что учитывают при расчете толстостенного сосуда под давлением?",
+          "target_page": 150,
+          "target_section": "2.7",
+          "page_rank": 10,
+          "section_rank": 3
+        },
+        {
+          "index": 13,
+          "query": "Как оценивают прочность оборудования при повторяющихся циклах нагрузки?",
+          "target_page": 159,
+          "target_section": "2.8",
+          "page_rank": 2,
+          "section_rank": 2
+        },
+        {
+          "index": 14,
+          "query": "Какие программы помогают автоматизировать расчет прочности конструкции?",
+          "target_page": 162,
+          "target_section": "2.9",
+          "page_rank": 3,
+          "section_rank": 1
+        },
+        {
+          "index": 15,
+          "query": "Зачем машине нужен динамический расчет?",
+          "target_page": 173,
+          "target_section": "3.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 16,
+          "query": "Какими величинами описывают механические колебания?",
+          "target_page": 176,
+          "target_section": "3.2",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 17,
+          "query": "Как рассчитывают колебания системы с несколькими степенями свободы?",
+          "target_page": 191,
+          "target_section": "3.3",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 18,
+          "query": "Какие нагрузки вызывают колебания валов?",
+          "target_page": 199,
+          "target_section": "3.4",
+          "page_rank": 14,
+          "section_rank": 1
+        },
+        {
+          "index": 19,
+          "query": "Какими приближенными способами находят собственные частоты машины?",
+          "target_page": 207,
+          "target_section": "3.5",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 20,
+          "query": "Как рассчитывают крутильные колебания валопровода?",
+          "target_page": 212,
+          "target_section": "3.6",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 21,
+          "query": "Как учитывать кратковременную ударную нагрузку?",
+          "target_page": 219,
+          "target_section": "3.7",
+          "page_rank": 2,
+          "section_rank": 2
+        },
+        {
+          "index": 22,
+          "query": "Как уменьшают передачу вибрации от машины к фундаменту?",
+          "target_page": 223,
+          "target_section": "3.8",
+          "page_rank": 7,
+          "section_rank": 1
+        },
+        {
+          "index": 23,
+          "query": "Какие машины применяют для измельчения твердых материалов?",
+          "target_page": 228,
+          "target_section": "4.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 24,
+          "query": "Как подобрать смеситель и дозатор для порошка или пасты?",
+          "target_page": 265,
+          "target_section": "4.2",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 25,
+          "query": "Какие аппараты формуют и прессуют материалы?",
+          "target_page": 298,
+          "target_section": "4.3",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 26,
+          "query": "Как сортируют частицы сыпучего материала по размеру?",
+          "target_page": 332,
+          "target_section": "4.4",
+          "page_rank": 4,
+          "section_rank": 2
+        },
+        {
+          "index": 27,
+          "query": "Как разделяют жидкую суспензию или эмульсию?",
+          "target_page": 354,
+          "target_section": "5.1",
+          "page_rank": 6,
+          "section_rank": 1
+        },
+        {
+          "index": 28,
+          "query": "Как очищают газ от пыли и аэрозольных капель?",
+          "target_page": 416,
+          "target_section": "5.2",
+          "page_rank": 36,
+          "section_rank": 1
+        },
+        {
+          "index": 29,
+          "query": "Как происходит теплообмен между потоками в рекуперативном аппарате?",
+          "target_page": 474,
+          "target_section": "6.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 30,
+          "query": "Какие аппараты используют для концентрирования растворов и кристаллизации?",
+          "target_page": 509,
+          "target_section": "6.2",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 31,
+          "query": "Какие колонны обеспечивают массообмен между газом и жидкостью?",
+          "target_page": 554,
+          "target_section": "7.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 32,
+          "query": "Какое оборудование применяют для экстракции компонентов?",
+          "target_page": 638,
+          "target_section": "7.2",
+          "page_rank": 6,
+          "section_rank": 3
+        },
+        {
+          "index": 33,
+          "query": "Как адсорбер удаляет примеси и чем отличается ионный обмен?",
+          "target_page": 648,
+          "target_section": "7.3",
+          "page_rank": 6,
+          "section_rank": 1
+        },
+        {
+          "index": 34,
+          "query": "Как разделяют смеси мембранными и диффузионными аппаратами?",
+          "target_page": 660,
+          "target_section": "7.4",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 35,
+          "query": "Какие сушильные аппараты подходят для технологических материалов?",
+          "target_page": 679,
+          "target_section": "7.5",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 36,
+          "query": "Какие факторы химического процесса влияют на выбор оборудования?",
+          "target_page": 733,
+          "target_section": "8.1",
+          "page_rank": 0,
+          "section_rank": 16
+        },
+        {
+          "index": 37,
+          "query": "Какой реактор используют для реакции газа в жидкости?",
+          "target_page": 743,
+          "target_section": "8.2",
+          "page_rank": 4,
+          "section_rank": 3
+        },
+        {
+          "index": 38,
+          "query": "Как выбрать аппарат для перемешивания газа и жидкости при химической реакции?",
+          "target_page": 771,
+          "target_section": "8.3",
+          "page_rank": 4,
+          "section_rank": 2
+        },
+        {
+          "index": 39,
+          "query": "Как выбирают трубопроводы для транспортирования технологической среды?",
+          "target_page": 913,
+          "target_section": "10.2",
+          "page_rank": 9,
+          "section_rank": 1
+        },
+        {
+          "index": 40,
+          "query": "Какая трубопроводная арматура регулирует и перекрывает поток?",
+          "target_page": 921,
+          "target_section": "10.3",
+          "page_rank": 7,
+          "section_rank": 1
+        }
+      ],
+      "page_hits_at_10": 35
+    },
+    {
+      "cross_encoder_candidates": 50,
+      "page_metrics": {
+        "all": {
+          "Recall@10": 0.875,
+          "MRR@10": 0.5409,
+          "nDCG@10": 0.6213,
+          "n": 40
+        },
+        "dev": {
+          "Recall@10": 0.8667,
+          "MRR@10": 0.524,
+          "nDCG@10": 0.6057,
+          "n": 30
+        },
+        "holdout": {
+          "Recall@10": 0.9,
+          "MRR@10": 0.5917,
+          "nDCG@10": 0.668,
+          "n": 10
+        }
+      },
+      "section_metrics": {
+        "all": {
+          "Recall@10": 0.975,
+          "MRR@10": 0.8438,
+          "nDCG@10": 0.8771,
+          "n": 40
+        },
+        "dev": {
+          "Recall@10": 0.9667,
+          "MRR@10": 0.8472,
+          "nDCG@10": 0.8774,
+          "n": 30
+        },
+        "holdout": {
+          "Recall@10": 1.0,
+          "MRR@10": 0.8333,
+          "nDCG@10": 0.8762,
+          "n": 10
+        }
+      },
+      "latency_ms": {
+        "p50": 3458.3,
+        "p95": 3620.1,
+        "mean": 3538.9
+      },
+      "queries": [
+        {
+          "index": 1,
+          "query": "По каким признакам оборудование химических производств делят на группы?",
+          "target_page": 5,
+          "target_section": "1.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 2,
+          "query": "Какие требования предъявляют к машинам и аппаратам химического производства?",
+          "target_page": 7,
+          "target_section": "1.2",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 3,
+          "query": "Какие нормативные документы учитывают при проектировании химического оборудования?",
+          "target_page": 10,
+          "target_section": "1.3",
+          "page_rank": 2,
+          "section_rank": 2
+        },
+        {
+          "index": 4,
+          "query": "Какими приемами конструктор разрабатывает оборудование?",
+          "target_page": 13,
+          "target_section": "1.4",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 5,
+          "query": "Как подобрать металл или сплав для изготовления корпуса аппарата?",
+          "target_page": 17,
+          "target_section": "1.5",
+          "page_rank": 21,
+          "section_rank": 1
+        },
+        {
+          "index": 6,
+          "query": "Для чего нужны станина, корпус и рама в конструкции машины?",
+          "target_page": 35,
+          "target_section": "2.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 7,
+          "query": "Как рассчитывают тонкостенную цилиндрическую оболочку аппарата под давлением?",
+          "target_page": 42,
+          "target_section": "2.2",
+          "page_rank": 21,
+          "section_rank": 4
+        },
+        {
+          "index": 8,
+          "query": "Какие виды сварных днищ и крышек применяют в аппаратах?",
+          "target_page": 59,
+          "target_section": "2.3",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 9,
+          "query": "Как устроены штуцера, люки и съемные крышки?",
+          "target_page": 72,
+          "target_section": "2.4",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 10,
+          "query": "Какие элементы обеспечивают герметичность неподвижного разъемного соединения?",
+          "target_page": 82,
+          "target_section": "2.5",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 11,
+          "query": "Как выбирают опоры аппарата и места для его строповки?",
+          "target_page": 128,
+          "target_section": "2.6",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 12,
+          "query": "Что учитывают при расчете толстостенного сосуда под давлением?",
+          "target_page": 150,
+          "target_section": "2.7",
+          "page_rank": 10,
+          "section_rank": 3
+        },
+        {
+          "index": 13,
+          "query": "Как оценивают прочность оборудования при повторяющихся циклах нагрузки?",
+          "target_page": 159,
+          "target_section": "2.8",
+          "page_rank": 2,
+          "section_rank": 2
+        },
+        {
+          "index": 14,
+          "query": "Какие программы помогают автоматизировать расчет прочности конструкции?",
+          "target_page": 162,
+          "target_section": "2.9",
+          "page_rank": 3,
+          "section_rank": 1
+        },
+        {
+          "index": 15,
+          "query": "Зачем машине нужен динамический расчет?",
+          "target_page": 173,
+          "target_section": "3.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 16,
+          "query": "Какими величинами описывают механические колебания?",
+          "target_page": 176,
+          "target_section": "3.2",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 17,
+          "query": "Как рассчитывают колебания системы с несколькими степенями свободы?",
+          "target_page": 191,
+          "target_section": "3.3",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 18,
+          "query": "Какие нагрузки вызывают колебания валов?",
+          "target_page": 199,
+          "target_section": "3.4",
+          "page_rank": 15,
+          "section_rank": 1
+        },
+        {
+          "index": 19,
+          "query": "Какими приближенными способами находят собственные частоты машины?",
+          "target_page": 207,
+          "target_section": "3.5",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 20,
+          "query": "Как рассчитывают крутильные колебания валопровода?",
+          "target_page": 212,
+          "target_section": "3.6",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 21,
+          "query": "Как учитывать кратковременную ударную нагрузку?",
+          "target_page": 219,
+          "target_section": "3.7",
+          "page_rank": 2,
+          "section_rank": 2
+        },
+        {
+          "index": 22,
+          "query": "Как уменьшают передачу вибрации от машины к фундаменту?",
+          "target_page": 223,
+          "target_section": "3.8",
+          "page_rank": 7,
+          "section_rank": 1
+        },
+        {
+          "index": 23,
+          "query": "Какие машины применяют для измельчения твердых материалов?",
+          "target_page": 228,
+          "target_section": "4.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 24,
+          "query": "Как подобрать смеситель и дозатор для порошка или пасты?",
+          "target_page": 265,
+          "target_section": "4.2",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 25,
+          "query": "Какие аппараты формуют и прессуют материалы?",
+          "target_page": 298,
+          "target_section": "4.3",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 26,
+          "query": "Как сортируют частицы сыпучего материала по размеру?",
+          "target_page": 332,
+          "target_section": "4.4",
+          "page_rank": 4,
+          "section_rank": 2
+        },
+        {
+          "index": 27,
+          "query": "Как разделяют жидкую суспензию или эмульсию?",
+          "target_page": 354,
+          "target_section": "5.1",
+          "page_rank": 6,
+          "section_rank": 1
+        },
+        {
+          "index": 28,
+          "query": "Как очищают газ от пыли и аэрозольных капель?",
+          "target_page": 416,
+          "target_section": "5.2",
+          "page_rank": 41,
+          "section_rank": 1
+        },
+        {
+          "index": 29,
+          "query": "Как происходит теплообмен между потоками в рекуперативном аппарате?",
+          "target_page": 474,
+          "target_section": "6.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 30,
+          "query": "Какие аппараты используют для концентрирования растворов и кристаллизации?",
+          "target_page": 509,
+          "target_section": "6.2",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 31,
+          "query": "Какие колонны обеспечивают массообмен между газом и жидкостью?",
+          "target_page": 554,
+          "target_section": "7.1",
+          "page_rank": 1,
+          "section_rank": 1
+        },
+        {
+          "index": 32,
+          "query": "Какое оборудование применяют для экстракции компонентов?",
+          "target_page": 638,
+          "target_section": "7.2",
+          "page_rank": 6,
+          "section_rank": 3
+        },
+        {
+          "index": 33,
+          "query": "Как адсорбер удаляет примеси и чем отличается ионный обмен?",
+          "target_page": 648,
+          "target_section": "7.3",
+          "page_rank": 6,
+          "section_rank": 1
+        },
+        {
+          "index": 34,
+          "query": "Как разделяют смеси мембранными и диффузионными аппаратами?",
+          "target_page": 660,
+          "target_section": "7.4",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 35,
+          "query": "Какие сушильные аппараты подходят для технологических материалов?",
+          "target_page": 679,
+          "target_section": "7.5",
+          "page_rank": 2,
+          "section_rank": 1
+        },
+        {
+          "index": 36,
+          "query": "Какие факторы химического процесса влияют на выбор оборудования?",
+          "target_page": 733,
+          "target_section": "8.1",
+          "page_rank": 40,
+          "section_rank": 16
+        },
+        {
+          "index": 37,
+          "query": "Какой реактор используют для реакции газа в жидкости?",
+          "target_page": 743,
+          "target_section": "8.2",
+          "page_rank": 4,
+          "section_rank": 3
+        },
+        {
+          "index": 38,
+          "query": "Как выбрать аппарат для перемешивания газа и жидкости при химической реакции?",
+          "target_page": 771,
+          "target_section": "8.3",
+          "page_rank": 4,
+          "section_rank": 2
+        },
+        {
+          "index": 39,
+          "query": "Как выбирают трубопроводы для транспортирования технологической среды?",
+          "target_page": 913,
+          "target_section": "10.2",
+          "page_rank": 6,
+          "section_rank": 1
+        },
+        {
+          "index": 40,
+          "query": "Какая трубопроводная арматура регулирует и перекрывает поток?",
+          "target_page": 921,
+          "target_section": "10.3",
+          "page_rank": 7,
+          "section_rank": 1
+        }
+      ],
+      "page_hits_at_10": 35
+    }
+  ],
+  "paired_bootstrap": {
+    "resamples": 20000,
+    "seed_scheme": "fixed per metric; sample questions with replacement",
+    "differences": {
+      "page_mrr": {
+        "paired_delta_k40_minus_k50": -0.001389,
+        "bootstrap_95_percentile_ci": [
+          -0.004167,
+          0.0
+        ]
+      },
+      "page_ndcg": {
+        "paired_delta_k40_minus_k50": -0.001379,
+        "bootstrap_95_percentile_ci": [
+          -0.004138,
+          0.0
+        ]
+      },
+      "section_mrr": {
+        "paired_delta_k40_minus_k50": 0.0,
+        "bootstrap_95_percentile_ci": [
+          0.0,
+          0.0
+        ]
+      },
+      "section_ndcg": {
+        "paired_delta_k40_minus_k50": 0.0,
+        "bootstrap_95_percentile_ci": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  "limitations": [
+    "Only 40 queries, with one timing run per configuration.",
+    "The 30/10 holdout split was observed during previous tuning and is not an independent final set.",
+    "Target page is the table-of-contents start-page proxy, not a human judgment of passage relevance.",
+    "Latency measures hybrid retrieval and reranking; Qwen generation and client network time are excluded."
+  ]
+}
