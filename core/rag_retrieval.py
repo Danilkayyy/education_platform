@@ -11,6 +11,7 @@ from typing import Dict, Iterable, List, Optional
 logger = logging.getLogger(__name__)
 
 _TOKEN_RE = re.compile(r"[a-zа-яё0-9]+(?:[./-][a-zа-яё0-9]+)*", re.IGNORECASE)
+_STANDARD_CODE_RE = re.compile(r"^\d+(?:\.\d+)+(?:-\d{2,4})?$")
 _STOPWORDS = frozenset(
     "в во на с со к ко у о об от до по из за для при про под над и а но или да что "
     "как это этот эта эти тот та те он она они мы вы я ты его ее их мне вам нас "
@@ -44,11 +45,18 @@ def _stable_part(value) -> str:
 
 def _tokens(text: str) -> List[str]:
     normalized = (text or "").lower().replace("ё", "е")
-    return [
-        token
-        for token in _TOKEN_RE.findall(normalized)
-        if len(token) > 1 and token not in _STOPWORDS
-    ]
+    tokens = []
+    for token in _TOKEN_RE.findall(normalized):
+        if len(token) <= 1 or token in _STOPWORDS:
+            continue
+        tokens.append(token)
+        # Standards often appear with a revision year in the PDF, while a
+        # reader searches by the stable base number. Index both forms so a
+        # query for ГОСТ 12.2.003 can match ГОСТ 12.2.003-91 without turning
+        # arbitrary numeric expressions into generic digit tokens.
+        if _STANDARD_CODE_RE.fullmatch(token) and "-" in token:
+            tokens.append(token.rsplit("-", 1)[0])
+    return tokens
 
 
 class BM25Index:

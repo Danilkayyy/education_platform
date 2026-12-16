@@ -44,6 +44,19 @@ class BM25IndexTests(unittest.TestCase):
         self.assertTrue(results)
         self.assertEqual(results[0]["metadata"]["page"], 85)
 
+    def test_standard_code_matches_when_query_omits_revision_year(self):
+        index = BM25Index([
+            {"text": "ГОСТ 12.2.003-91 устанавливает общие требования безопасности.",
+             "metadata": {"page": 12}},
+            {"text": "Требования к насосам и компрессорам.",
+             "metadata": {"page": 13}},
+        ])
+
+        result = index.search("ГОСТ 12.2.003", k=1)
+
+        self.assertEqual(result[0]["metadata"]["page"], 12)
+        self.assertIn("12.2.003-91", result[0]["text"])
+
     def test_heading_metadata_is_searchable(self):
         index = BM25Index(
             [
