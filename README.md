@@ -22,7 +22,7 @@
 
 ## Быстрый запуск через Docker
 
-Docker Compose поднимает отдельные локальные PostgreSQL и Redis, Django под Gunicorn, Celery worker и Nginx. Контейнеры не подключаются к серверной базе.
+Локальный Compose поднимает PostgreSQL, отдельные Redis для кеша и очереди Celery, Django/Gunicorn, worker, Nginx и Portainer. Сайт и Portainer можно открыть с другого устройства той же Wi-Fi сети. PostgreSQL и Redis доступны только внутри Docker-сети.
 
 В PowerShell из корня проекта:
 
@@ -30,22 +30,32 @@ Docker Compose поднимает отдельные локальные PostgreS
 Copy-Item .env.example .env
 ```
 
-Откройте `.env` и замените `DJANGO_SECRET_KEY` и `POSTGRES_PASSWORD` на локальные случайные значения. Файл `.env` исключён из Git и Docker-образа. Для локальной разработки задайте `QWEN_API_KEY`; сервер читает ключ из отдельного файла. Без ключа страницы сайта доступны, а AI-помощник остаётся офлайн.
+Откройте `.env` и замените `DJANGO_SECRET_KEY` и `POSTGRES_PASSWORD` случайными локальными значениями. `DJANGO_ALLOWED_HOSTS=*` предназначен только для локального демонстрационного запуска; production-настройки Django отклоняют wildcard, когда `DJANGO_DEBUG=false`. Файл `.env` исключён из Git и Docker-образа. Для локального AI задайте `QWEN_API_KEY`; сервер читает ключ из отдельного файла. Без ключа сайт работает, а AI-помощник остаётся офлайн.
+
+Запустите стек и проверьте его состояние:
 
 ```powershell
-docker compose up --build -d
-docker compose exec web python manage.py createsuperuser
+.\ops\local-stack.ps1 -Action Start
+.\ops\local-stack.ps1 -Action Status
 ```
 
-Сайт доступен только на этом компьютере по адресу [http://localhost:18080/](http://localhost:18080/), админка — `/admin/`. Для индексации учебника загрузите PDF через админку, затем выполните:
+Скрипт ждёт готовности контейнеров и выводит адреса сайта и Portainer для активных сетевых интерфейсов. По умолчанию сайт доступен на порту 18080, Portainer по HTTP — на 19443, по HTTPS — на 19444. При первом открытии Portainer создайте собственную учётную запись администратора; готового логина и пароля в конфигурации нет. HTTP используйте только в доверенной локальной сети. HTTPS-сертификат Portainer создаётся самим приложением и может вызвать предупреждение браузера.
+
+Для управления и диагностики:
+
+```powershell
+.\ops\local-stack.ps1 -Action Restart
+.\ops\local-stack.ps1 -Action Diagnose
+.\ops\local-stack.ps1 -Action Stop
+```
+
+Обычная остановка сохраняет named volumes. Не используйте `docker compose down -v`, если нужно оставить данные: эта команда удалит локальную PostgreSQL, файлы, индекс Chroma и состояние Portainer. Индекс учебника можно построить после загрузки PDF через админку:
 
 ```powershell
 docker compose exec web python manage.py rebuild_textbook_embeddings
 ```
 
-Compose хранит БД, Redis, медиа, статические файлы, Chroma и кэш моделей в именованных volumes. `docker compose down` останавливает службы и сохраняет данные. `docker compose down -v` удаляет volumes вместе с локальной базой и файлами.
-
-Для просмотра логов используйте `docker compose logs -f web worker nginx`. В Docker-образ не попадают `.env`, SQLite, пользовательские медиа, индекс Chroma и кэш защищённых страниц учебника.
+Логи доступны через `docker compose logs -f web worker nginx`. В Docker-образ не попадают `.env`, секреты, пользовательские медиа, индекс Chroma и кэш защищённых страниц учебника.
 
 ## Проверка тестов
 
@@ -65,17 +75,19 @@ bash ops/test/run_server_tests.sh
 docker compose exec web python manage.py evaluate_textbook_rag --include-diagnostics
 ```
 
-### Показ на ноутбуке через общую сеть
+### Доступ с других устройств и смена Wi-Fi
 
-По умолчанию Docker публикует веб-интерфейс по адресу http://127.0.0.1:18080/. Для показа с другого компьютера укажите в локальном .env IPv4 ноутбука в учебной сети, например:
+В `.env.example` локальный сайт и Portainer привязаны к `0.0.0.0`, то есть слушают сетевые интерфейсы компьютера. Ограничьте привязку локальным компьютером, задав `DEMO_BIND_IP=127.0.0.1` и `PORTAINER_BIND_IP=127.0.0.1`. Для устройств в той же сети Windows Firewall должен разрешать входящие подключения к 18080, 19443 и 19444 на частном сетевом профиле. Убедитесь, что Wi-Fi точка не изолирует клиентов друг от друга.
 
-- DEMO_BIND_IP=192.168.137.42
-- DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.137.42
-- DJANGO_CSRF_TRUSTED_ORIGINS=http://192.168.137.42:18080
+После запуска выполните:
 
-Если порт 18080 занят, задайте другой в DEMO_PORT и используйте его также в адресе и DJANGO_CSRF_TRUSTED_ORIGINS.
+```powershell
+.\ops\local-stack.ps1 -Action Urls
+```
 
-Подставьте фактический адрес, пересоздайте контейнеры с docker compose up -d и откройте http://192.168.137.42:18080/ с другого устройства в этой сети. Для показа используйте отдельную учебную базу и тестовую учётную запись. PostgreSQL и Redis доступны внутри сети Compose.
+Откройте показанный IPv4-адрес ноутбука с другого устройства той же доступной LAN. Сайт использует порт 18080, Portainer — 19443 по HTTP или 19444 по HTTPS. Если адрес или порт не отвечает, выполните `.\ops\local-stack.ps1 -Action Diagnose`; команда проверяет состояние Compose и локальные HTTP/TCP endpoints, но не меняет Windows Firewall.
+
+После подключения к другой Wi-Fi сети IPv4 ноутбука может измениться. Контейнеры не нужно пересобирать из-за смены сети, но старый URL может перестать вести к ноутбуку. Повторно запустите команду `Urls` и используйте актуальный адрес. Доступ с устройств в произвольной внешней сети требует отдельного VPN или внешнего адреса и не включается этой настройкой.
 
 ## Запуск на ноутбуке (Windows)
 
