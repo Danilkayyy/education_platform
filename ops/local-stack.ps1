@@ -141,7 +141,7 @@ try {
     switch ($Action) {
         'Start' {
             Invoke-StackCompose config --quiet
-            Invoke-StackCompose up -d --wait --wait-timeout 240
+            Invoke-StackCompose up --build -d --wait --wait-timeout 240
             Invoke-StackCompose ps
             Show-ServiceUrls
             Show-EndpointStatus
@@ -151,6 +151,7 @@ try {
             Write-Host 'Containers stopped. Named volumes were left intact.'
         }
         'Restart' {
+            Invoke-StackCompose restart
             Invoke-StackCompose up -d --wait --wait-timeout 240
             Invoke-StackCompose ps
             Show-ServiceUrls
