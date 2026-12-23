@@ -37,6 +37,11 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+if not DEBUG and '*' in ALLOWED_HOSTS:
+    raise ImproperlyConfigured(
+        'DJANGO_ALLOWED_HOSTS must not contain a wildcard when DJANGO_DEBUG is disabled.'
+    )
+
 
 # Application definition
 
